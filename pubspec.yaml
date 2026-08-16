@@ -1,0 +1,83 @@
+name: activity_tracker
+description: "Activity & Procrastination Tracker - Premium offline productivity app"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+
+  # State Management
+  flutter_riverpod: ^2.6.1
+
+  # Database
+  sqflite: ^2.4.1
+  path: ^1.9.0
+
+  # Navigation
+  go_router: ^14.8.1
+
+  # Charts
+  fl_chart: ^0.70.2
+
+  # Notifications
+  flutter_local_notifications: ^18.0.1
+  timezone: ^0.10.0
+
+  # UI
+  google_fonts: ^6.2.1
+  flutter_slidable: ^3.1.1
+  percent_indicator: ^4.2.3
+  table_calendar: ^3.2.0
+
+  # Export
+  share_plus: ^10.1.4
+  path_provider: ^2.1.5
+  csv: ^6.0.0
+
+  # Settings
+  shared_preferences: ^2.3.3
+
+  # Utilities
+  intl: ^0.20.2
+  uuid: ^4.5.1
+  collection: ^1.19.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  sqflite_common_ffi: ^2.3.6
+  flutter_launcher_icons: ^0.14.4
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon/icon.png"
+  adaptive_icon_background: "#5B6ABF"
+  adaptive_icon_foreground: "assets/icon/icon_foreground.png"
+  min_sdk_android: 21
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter_Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter_Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter_SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter_Bold.ttf
+          weight: 700
+    - family: JetBrains Mono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono_Regular.ttf
+          weight: 400
+        - asset: assets/fonts/JetBrainsMono_Bold.ttf
+          weight: 700
