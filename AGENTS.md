@@ -95,7 +95,7 @@ providers/         # Riverpod providers for this feature
 - **Database migrations**: always test migrations by incrementing version, not by modifying existing `_onCreate`
 - **Provider initialization**: `settingsRepositoryProvider` must be overridden in `ProviderScope` before use (see `main.dart`)
 - **Android-only**: no iOS config exists; don't add iOS-specific code
-- **CI**: GitHub Actions workflow in `.github/workflows/ci.yml` runs analyze + tests + release APK build on push/PR (pins Flutter 3.44.8)
+- **CI**: GitHub Actions workflow in `.github/workflows/ci.yml` runs analyze + tests + release APK build on push/PR (pins Flutter 3.44.8); `.github/workflows/release.yml` builds a keystore-signed APK and publishes a GitHub Release on `v*` tags (keystore stored as repo secrets: KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_PASSWORD, KEY_ALIAS)
 - **App data**: `android:allowBackup="false"` — keep it false (offline-first promise); CSV export sanitizes formula prefixes
 
 ## File Locations

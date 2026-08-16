@@ -75,6 +75,8 @@ flutter run                  # debug run on device/emulator
 flutter build apk --release  # output: build/app/outputs/flutter-apk/app-release.apk
 ```
 
+To install without building: download the latest signed APK from [Releases](https://github.com/therealshammz/strak/releases).
+
 Release signing uses `android/key.properties` when present (standard Flutter keystore properties); otherwise the build falls back to the debug key so `flutter build apk --release` works out of the box for personal installs. Supply a real release keystore before publishing.
 
 ## Testing
