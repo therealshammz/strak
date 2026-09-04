@@ -103,7 +103,7 @@ Currently 95 tests cover the procrastination engine, behavior insights engine, a
 
 ## Attribution
 
-This project draws significant inspiration from [Streak](https://github.com/therealshammz/streak) — a minimal habit tracker by the same author. The habit tracking features (positive/negative/quantitative habits, streaks, vacations, focus sessions, notes/journey, quantitative stats) are ported from Streak's architecture and data model, adapted to StraK's theming and Riverpod-based state management.
+This project incorporates significant inspiration and code patterns from [Streak](https://github.com/InlitX/streak) by InlitX — a minimal habit tracker that helped shape the habit tracking, focus sessions, and statistics features in StraK.
 
 ## Status
 
