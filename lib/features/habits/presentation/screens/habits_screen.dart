@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../providers/habit_providers.dart';
 import '../../domain/entities/habit.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/widgets/shared_widgets.dart';
 
 class HabitsScreen extends ConsumerWidget {
@@ -13,14 +14,25 @@ class HabitsScreen extends ConsumerWidget {
     final habits = ref.watch(habitListProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Quit Habits')),
+      appBar: AppBar(
+        title: const Text('Habits'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.insights),
+            onPressed: () => context.push('/statistics'),
+          ),
+        ],
+      ),
       body: habits.when(
         data: (list) {
+          final activeHabits = list.where((h) => !h.isArchived).toList();
+          final archivedHabits = list.where((h) => h.isArchived).toList();
+
           if (list.isEmpty) {
             return EmptyState(
               icon: Icons.self_improvement,
               title: 'No habits tracked',
-              subtitle: 'Start tracking a habit you want to quit',
+              subtitle: 'Start tracking a habit you want to build or quit',
               action: FilledButton.icon(
                 onPressed: () => context.push('/habits/new'),
                 icon: const Icon(Icons.add),
@@ -29,13 +41,27 @@ class HabitsScreen extends ConsumerWidget {
             );
           }
 
-          return ListView.builder(
+          return ListView(
             padding: const EdgeInsets.all(16),
-            itemCount: list.length,
-            itemBuilder: (context, index) {
-              final habit = list[index];
-              return _HabitCard(habit: habit);
-            },
+            children: [
+              if (activeHabits.isNotEmpty) ...[
+                const Text(
+                  'Active',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 8),
+                ...activeHabits.map((habit) => _HabitCard(habit: habit)),
+              ],
+              if (archivedHabits.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                const Text(
+                  'Archived',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 8),
+                ...archivedHabits.map((habit) => _HabitCard(habit: habit)),
+              ],
+            ],
           );
         },
         loading: () => const LoadingWidget(),
@@ -58,13 +84,9 @@ class _HabitCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final streak = ref.watch(habitStreakProvider(habit.id));
-    final relapseCount = ref.watch(habitRelapseCountProvider(habit.id));
-
-    final colors = [
-      Colors.blue, Colors.purple, Colors.pink, Colors.red,
-      Colors.orange, Colors.amber, Colors.green, Colors.teal,
-    ];
-    final habitColor = colors[habit.colorIndex % colors.length];
+    final longestStreak = ref.watch(habitLongestStreakProvider(habit.id));
+    final totalCompletions = ref.watch(habitTotalCompletionsProvider(habit.id));
+    final habitColor = AppColors.getCategoryColor(habit.colorIndex);
 
     return Card(
       child: InkWell(
@@ -82,7 +104,11 @@ class _HabitCard extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
-                  Icons.smoke_free,
+                  habit.kind == HabitKind.negative
+                      ? Icons.warning_amber
+                      : habit.kind == HabitKind.quantitative
+                          ? Icons.track_changes
+                          : Icons.check_circle,
                   color: habitColor,
                 ),
               ),
@@ -98,22 +124,25 @@ class _HabitCard extends ConsumerWidget {
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        streak.when(
-                          data: (s) => Text(
-                            '$s day streak',
-                            style: theme.textTheme.bodySmall?.copyWith(color: Colors.green),
-                          ),
-                          loading: () => const SizedBox.shrink(),
-                          error: (_, _) => const SizedBox.shrink(),
+                        Icon(Icons.local_fire_department, size: 14, color: Colors.orange),
+                        const SizedBox(width: 2),
+                        Text(
+                          '$streak',
+                          style: theme.textTheme.bodySmall?.copyWith(color: Colors.orange),
                         ),
                         const SizedBox(width: 12),
-                        relapseCount.when(
-                          data: (r) => Text(
-                            '$r relapses',
-                            style: theme.textTheme.bodySmall?.copyWith(color: Colors.red),
+                        Icon(Icons.emoji_events, size: 14, color: Colors.amber),
+                        const SizedBox(width: 2),
+                        Text(
+                          '$longestStreak',
+                          style: theme.textTheme.bodySmall?.copyWith(color: Colors.amber),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          '$totalCompletions ${habit.kind == HabitKind.negative ? 'relapses' : 'done'}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: habit.kind == HabitKind.negative ? Colors.red : Colors.green,
                           ),
-                          loading: () => const SizedBox.shrink(),
-                          error: (_, _) => const SizedBox.shrink(),
                         ),
                       ],
                     ),

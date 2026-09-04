@@ -64,13 +64,17 @@ class ExportService {
 
     csvData.add([]);
     csvData.add(['=== HABITS ===']);
-    csvData.add(['ID', 'Name', 'Active', 'Created']);
+    csvData.add(['ID', 'Name', 'Kind', 'Active', 'Created', 'Category', 'Daily Target', 'Unit']);
     for (final h in habits) {
       csvData.add([
         h['id'] as String,
         _sanitizeCsvField(h['name'] as String),
+        _habitKindName((h['kind'] as num?)?.toInt() ?? 0),
         ((h['isActive'] as num?)?.toInt() ?? 0) == 1 ? 'Yes' : 'No',
         h['createdAt'] as String,
+        _sanitizeCsvField(h['category'] as String? ?? ''),
+        ((h['perDayTarget'] as num?)?.toDouble() ?? 0).toStringAsFixed(1),
+        _sanitizeCsvField(h['unitLabel'] as String? ?? ''),
       ]);
     }
 
@@ -97,6 +101,11 @@ class ExportService {
     return names[index.clamp(0, names.length - 1)];
   }
 
+  static String _habitKindName(int index) {
+    const names = ['Positive', 'Negative', 'Quantitative'];
+    return names[index.clamp(0, names.length - 1)];
+  }
+
   Future<Map<String, dynamic>> createBackup() async {
     final db = await _db.database;
     return {
@@ -107,7 +116,9 @@ class ExportService {
       'timerSessions': await db.query(timerSessionsTable),
       'habits': await db.query(habitsTable),
       'habitCheckins': await db.query(habitCheckinsTable),
-      'version': 1,
+      'habitNotes': await db.query(habitNotesTable),
+      'focusSessions': await db.query(focusSessionsTable),
+      'version': 2,
       'exportedAt': DateTime.now().toIso8601String(),
     };
   }
@@ -122,6 +133,8 @@ class ExportService {
       await txn.delete(timerSessionsTable);
       await txn.delete(habitsTable);
       await txn.delete(habitCheckinsTable);
+      await txn.delete(habitNotesTable);
+      await txn.delete(focusSessionsTable);
 
       for (final cat in data['categories'] as List) {
         await txn.insert(categoriesTable, Map<String, dynamic>.from(cat));
@@ -143,6 +156,12 @@ class ExportService {
       }
       for (final checkin in data['habitCheckins'] as List) {
         await txn.insert(habitCheckinsTable, Map<String, dynamic>.from(checkin));
+      }
+      for (final note in data['habitNotes'] as List? ?? []) {
+        await txn.insert(habitNotesTable, Map<String, dynamic>.from(note));
+      }
+      for (final session in data['focusSessions'] as List? ?? []) {
+        await txn.insert(focusSessionsTable, Map<String, dynamic>.from(session));
       }
     });
   }

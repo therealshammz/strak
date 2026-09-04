@@ -40,12 +40,20 @@ Map<String, Object?> _habit({
   String name = 'No sugar',
   int isActive = 1,
   String createdAt = '2026-08-01T08:00:00.000',
+  int kind = 0,
+  String category = '',
+  double perDayTarget = 1.0,
+  String unitLabel = '',
 }) {
   return {
     'id': id,
     'name': name,
     'isActive': isActive,
     'createdAt': createdAt,
+    'kind': kind,
+    'category': category,
+    'perDayTarget': perDayTarget,
+    'unitLabel': unitLabel,
   };
 }
 
@@ -66,7 +74,7 @@ void main() {
       expect(lines[4], 'Activity ID,Completed At,Type,Progress,Procrastination Score');
       expect(lines[5], '');
       expect(lines[6], '=== HABITS ===');
-      expect(lines[7], 'ID,Name,Active,Created');
+      expect(lines[7], 'ID,Name,Kind,Active,Created,Category,Daily Target,Unit');
     });
 
     test('escapes fields containing commas and quotes', () {
@@ -190,7 +198,7 @@ void main() {
       expect(lines, hasLength(11));
       expect(lines[2], 'act_1,Study math,cat_study,Medium,60,2026-08-10T09:00:00.000');
       expect(lines[6], 'act_1,2026-08-10T10:00:00.000,2,1.00,0.0');
-      expect(lines[10], 'h1,No sugar,Yes,2026-08-01T08:00:00.000');
+      expect(lines[10], 'h1,No sugar,Positive,Yes,2026-08-01T08:00:00.000,,1.0,');
     });
   });
 }

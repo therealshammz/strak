@@ -6,6 +6,8 @@ import '../features/activities/data/repositories/subtask_repository.dart';
 import '../features/activities/data/repositories/completion_repository.dart';
 import '../features/pomodoro/data/datasources/timer_session_repository.dart';
 import '../features/habits/data/repositories/habit_repository.dart';
+import '../features/habits/data/repositories/habit_note_repository.dart';
+import '../features/focus/data/repositories/focus_session_repository.dart';
 import '../features/export/providers/export_service.dart';
 import '../features/procrastination/domain/entities/procrastination_engine.dart';
 import '../features/procrastination/domain/entities/behaviour_engine.dart';
@@ -40,6 +42,14 @@ final timerSessionRepositoryProvider = Provider<TimerSessionRepository>((ref) {
 
 final habitRepositoryProvider = Provider<HabitRepository>((ref) {
   return HabitRepository(ref.watch(databaseServiceProvider));
+});
+
+final habitNoteRepositoryProvider = Provider<HabitNoteRepository>((ref) {
+  return HabitNoteRepository(ref.watch(databaseServiceProvider));
+});
+
+final focusSessionRepositoryProvider = Provider<FocusSessionRepository>((ref) {
+  return FocusSessionRepository(ref.watch(databaseServiceProvider));
 });
 
 final exportServiceProvider = Provider<ExportService>((ref) {

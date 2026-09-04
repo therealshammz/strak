@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:fl_chart/fl_chart.dart';
 import 'package:table_calendar/table_calendar.dart';
 import '../../providers/habit_providers.dart';
 import '../../domain/entities/habit.dart';
-import '../../../../core/providers.dart';
-import '../../../../shared/widgets/shared_widgets.dart';
+import 'package:activity_tracker/core/providers.dart';
+import 'package:activity_tracker/core/theme/app_colors.dart';
+import 'package:activity_tracker/shared/widgets/shared_widgets.dart';
+import '../widgets/vacation_sheet.dart';
+import 'package:activity_tracker/features/focus/providers/focus_providers.dart';
+import 'package:activity_tracker/features/focus/domain/entities/focus_session.dart';
 
 class HabitDetailScreen extends ConsumerStatefulWidget {
   final String habitId;
@@ -23,26 +26,23 @@ class _HabitDetailScreenState extends ConsumerState<HabitDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final habitAsync = ref.watch(habitListProvider);
-    final checkins = ref.watch(habitCheckinsProvider(widget.habitId));
+    final habitAsync = ref.watch(habitDetailProvider(widget.habitId));
     final streak = ref.watch(habitStreakProvider(widget.habitId));
     final longestStreak = ref.watch(habitLongestStreakProvider(widget.habitId));
-    final relapseCount = ref.watch(habitRelapseCountProvider(widget.habitId));
-    final todayCheckin = ref.watch(habitTodayCheckinProvider(widget.habitId));
+    final totalCompletions = ref.watch(habitTotalCompletionsProvider(widget.habitId));
+    final moneySaved = ref.watch(habitMoneySavedProvider(widget.habitId));
+    final cleanDays = ref.watch(habitCleanDaysProvider(widget.habitId));
 
     return habitAsync.when(
-      data: (habits) {
-        final habit = habits.firstWhere(
-          (h) => h.id == widget.habitId,
-          orElse: () => Habit(id: '', name: 'Unknown', createdAt: DateTime.now(), updatedAt: DateTime.now()),
-        );
-
-        if (habit.id.isEmpty) {
+      data: (habit) {
+        if (habit == null) {
           return Scaffold(
             appBar: AppBar(title: const Text('Habit')),
             body: const EmptyState(icon: Icons.error_outline, title: 'Habit not found', subtitle: ''),
           );
         }
+
+        final color = AppColors.getCategoryColor(habit.colorIndex);
 
         return Scaffold(
           appBar: AppBar(
@@ -50,6 +50,26 @@ class _HabitDetailScreenState extends ConsumerState<HabitDetailScreen> {
             actions: [
               PopupMenuButton(
                 itemBuilder: (context) => [
+                  PopupMenuItem(
+                    child: Text(habit.isArchived ? 'Unarchive' : 'Archive'),
+                    onTap: () async {
+                      final repo = ref.read(habitRepositoryProvider);
+                      if (habit.isArchived) {
+                        await repo.unarchive(habit.id);
+                      } else {
+                        await repo.archive(habit.id);
+                      }
+                      ref.invalidate(habitDetailProvider(widget.habitId));
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(habit.isArchived ? 'Habit unarchived' : 'Habit archived'),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      }
+                    },
+                  ),
                   PopupMenuItem(
                     child: const Text('Delete'),
                     onTap: () async {
@@ -82,27 +102,72 @@ class _HabitDetailScreenState extends ConsumerState<HabitDetailScreen> {
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              // Stats
-              _buildStatsRow(context, streak, longestStreak, relapseCount),
+              // Habit header
+              _buildHabitHeader(context, habit, color),
               const SizedBox(height: 20),
 
-              // Check-in buttons
-              _buildCheckinButtons(context, ref, todayCheckin),
+              // Streak summary
+              _buildStreakSummary(context, habit, streak, longestStreak, totalCompletions, color),
               const SizedBox(height: 20),
 
-              // Calendar
-              _buildCalendar(context, checkins),
+              // Saved money for negative habits
+              if (habit.kind == HabitKind.negative && habit.hasCost)
+                _buildSavedMoney(context, habit, moneySaved, cleanDays),
+              if (habit.kind == HabitKind.negative && habit.hasCost)
+                const SizedBox(height: 20),
+
+              // Quantitative progress
+              if (habit.kind == HabitKind.quantitative)
+                _buildQuantProgress(context, habit, color),
+              if (habit.kind == HabitKind.quantitative)
+                const SizedBox(height: 20),
+
+              // Focus-only info
+              if (habit.focusOnly)
+                _buildFocusInfo(context, habit, color),
+              if (habit.focusOnly)
+                const SizedBox(height: 20),
+
+              // Substeps
+              if (habit.hasSubsteps)
+                _buildSubstepChecklist(context, habit, color),
+              if (habit.hasSubsteps)
+                const SizedBox(height: 20),
+
+              // Reminders
+              if (habit.reminders.isNotEmpty)
+                _buildReminders(context, habit, color),
+              if (habit.reminders.isNotEmpty)
+                const SizedBox(height: 20),
+
+              // Vacation info
+              if (habit.vacations.isNotEmpty)
+                _buildVacationInfo(context, habit, color),
+              if (habit.vacations.isNotEmpty)
+                const SizedBox(height: 20),
+
+              // Add vacation button
+              _buildAddVacationButton(context, habit, color),
+              const SizedBox(height: 20),
+
+              // Calendar heatmap
+              _buildCalendar(context, habit, color),
               const SizedBox(height: 20),
 
               // History chart
-              _buildHistoryChart(context, checkins),
+              _buildHistoryChart(context, habit, color),
               const SizedBox(height: 20),
 
-              // Recent checkins
-              _buildRecentCheckins(context, checkins),
+              // Notes/journey
+              _buildNotesSection(context, habit, color),
+              const SizedBox(height: 20),
+
+              // Quick actions
+              _buildQuickActions(context, habit),
               const SizedBox(height: 80),
             ],
           ),
+          floatingActionButton: _buildFab(context, habit, color),
         );
       },
       loading: () => const Scaffold(body: LoadingWidget()),
@@ -110,273 +175,158 @@ class _HabitDetailScreenState extends ConsumerState<HabitDetailScreen> {
     );
   }
 
-  Widget _buildStatsRow(BuildContext context, AsyncValue<int> streak, AsyncValue<int> longestStreak, AsyncValue<int> relapseCount) {
-    return Row(
-      children: [
-        Expanded(child: StatCard(
-          label: 'Current Streak',
-          value: streak.when(data: (s) => '$s', loading: () => '-', error: (_, _) => '-'),
-          icon: Icons.local_fire_department,
-          color: Colors.orange,
-        )),
-        const SizedBox(width: 12),
-        Expanded(child: StatCard(
-          label: 'Longest Streak',
-          value: longestStreak.when(data: (s) => '$s', loading: () => '-', error: (_, _) => '-'),
-          icon: Icons.emoji_events,
-          color: Colors.amber,
-        )),
-        const SizedBox(width: 12),
-        Expanded(child: StatCard(
-          label: 'Relapses',
-          value: relapseCount.when(data: (s) => '$s', loading: () => '-', error: (_, _) => '-'),
-          icon: Icons.warning_amber,
-          color: Colors.red,
-        )),
-      ],
+  Widget _buildHabitHeader(BuildContext context, Habit habit, Color color) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: color,
+                  child: Icon(
+                    habit.kind == HabitKind.negative
+                        ? Icons.warning_amber
+                        : habit.kind == HabitKind.quantitative
+                            ? Icons.track_changes
+                            : Icons.check_circle,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        habit.name,
+                        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                      ),
+                      if (habit.description != null && habit.description!.isNotEmpty)
+                        Text(
+                          habit.description!,
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                              ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (habit.category.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Chip(
+                  label: Text(habit.category),
+                  backgroundColor: color.withValues(alpha: 0.1),
+                ),
+              ),
+            if (habit.isArchived)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Chip(
+                  label: const Text('Archived'),
+                  backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _buildCheckinButtons(BuildContext context, WidgetRef ref, AsyncValue<HabitCheckin?> todayCheckin) {
-    final theme = Theme.of(context);
-    final alreadyCheckedIn = todayCheckin.valueOrNull != null;
-    final todayType = todayCheckin.valueOrNull?.type;
+  Widget _buildStreakSummary(
+    BuildContext context,
+    Habit habit,
+    int streak,
+    int longestStreak,
+    int totalCompletions,
+    Color color,
+  ) {
+    final isNegative = habit.kind == HabitKind.negative;
 
-    if (alreadyCheckedIn) {
-      final isClean = todayType == CheckinType.clean;
-      return Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Icon(
-                isClean ? Icons.check_circle : Icons.warning_amber,
-                color: isClean ? Colors.green : Colors.red,
-                size: 20,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  isClean ? 'Already checked in today — stayed clean' : 'Already checked in today — relapse recorded',
-                  style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
+    String formatStreak(int value) {
+      switch (habit.interval) {
+        case HabitInterval.weekly:
+          return '$value ${value == 1 ? 'week' : 'weeks'}';
+        case HabitInterval.monthly:
+          return '$value ${value == 1 ? 'month' : 'months'}';
+        default:
+          return '$value ${value == 1 ? 'day' : 'days'}';
+      }
     }
 
     return Row(
       children: [
         Expanded(
-          child: FilledButton.icon(
-            onPressed: () async {
-              final repo = ref.read(habitRepositoryProvider);
-              try {
-                await repo.checkin(widget.habitId, CheckinType.clean);
-              } on StateError catch (_) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Already checked in today'), behavior: SnackBarBehavior.floating),
-                  );
-                }
-                return;
-              }
-              ref.invalidate(habitCheckinsProvider(widget.habitId));
-              ref.invalidate(habitStreakProvider(widget.habitId));
-              ref.invalidate(habitTodayCheckinProvider(widget.habitId));
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Stayed clean today!'), behavior: SnackBarBehavior.floating),
-                );
-              }
-            },
-            icon: const Icon(Icons.check_circle, size: 18),
-            label: const Text('Stayed Clean'),
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.green,
-              minimumSize: const Size(0, 52),
-            ),
+          child: StatCard(
+            label: 'Current',
+            value: formatStreak(streak),
+            icon: Icons.local_fire_department,
+            color: color,
           ),
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: FilledButton.icon(
-            onPressed: () async {
-              final repo = ref.read(habitRepositoryProvider);
-              try {
-                await repo.checkin(widget.habitId, CheckinType.relapse);
-              } on StateError catch (_) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Already checked in today'), behavior: SnackBarBehavior.floating),
-                  );
-                }
-                return;
-              }
-              ref.invalidate(habitCheckinsProvider(widget.habitId));
-              ref.invalidate(habitStreakProvider(widget.habitId));
-              ref.invalidate(habitRelapseCountProvider(widget.habitId));
-              ref.invalidate(habitTodayCheckinProvider(widget.habitId));
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Relapse recorded. Stay strong!'), behavior: SnackBarBehavior.floating),
-                );
-              }
-            },
-            icon: const Icon(Icons.warning_amber, size: 18),
-            label: const Text('Relapse'),
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.red,
-              minimumSize: const Size(0, 52),
-            ),
+          child: StatCard(
+            label: 'Best',
+            value: formatStreak(longestStreak),
+            icon: Icons.emoji_events,
+            color: Colors.amber,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: StatCard(
+            label: isNegative ? 'Relapses' : 'Total',
+            value: '$totalCompletions',
+            icon: isNegative ? Icons.warning_amber : Icons.check_circle,
+            color: isNegative ? Colors.red : Colors.green,
           ),
         ),
       ],
     );
   }
 
-  Widget _buildCalendar(BuildContext context, AsyncValue<List<HabitCheckin>> checkinsAsync) {
-    final theme = Theme.of(context);
-    return Card(
-      child: checkinsAsync.when(
-        data: (checkins) {
-          final cleanDates = checkins
-              .where((c) => c.type == CheckinType.clean)
-              .map((c) => DateTime(c.checkedAt.year, c.checkedAt.month, c.checkedAt.day))
-              .toSet();
-
-          final relapseDates = checkins
-              .where((c) => c.type == CheckinType.relapse)
-              .map((c) => DateTime(c.checkedAt.year, c.checkedAt.month, c.checkedAt.day))
-              .toSet();
-
-          return TableCalendar(
-            firstDay: DateTime(2020),
-            lastDay: DateTime(2030),
-            focusedDay: _focusedDay,
-            calendarFormat: _calendarFormat,
-            onFormatChanged: (format) => setState(() => _calendarFormat = format),
-            onPageChanged: (focusedDay) => _focusedDay = focusedDay,
-            calendarStyle: CalendarStyle(
-              todayDecoration: BoxDecoration(
-                color: theme.colorScheme.primary.withValues(alpha: 0.2),
-                shape: BoxShape.circle,
-              ),
-              markerDecoration: const BoxDecoration(
-                color: Colors.green,
-                shape: BoxShape.circle,
-              ),
-            ),
-            calendarBuilders: CalendarBuilders(
-              markerBuilder: (context, day, _) {
-                final isClean = cleanDates.contains(day);
-                final isRelapse = relapseDates.contains(day);
-                if (isClean) {
-                  return Positioned(
-                    right: 1,
-                    bottom: 1,
-                    child: Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(color: Colors.green, shape: BoxShape.circle),
-                    ),
-                  );
-                }
-                if (isRelapse) {
-                  return Positioned(
-                    right: 1,
-                    bottom: 1,
-                    child: Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
-                    ),
-                  );
-                }
-                return null;
-              },
-            ),
-          );
-        },
-        loading: () => const SizedBox(height: 300, child: Center(child: CircularProgressIndicator())),
-        error: (e, _) => Center(child: Text(e.toString())),
-      ),
-    );
-  }
-
-  Widget _buildHistoryChart(BuildContext context, AsyncValue<List<HabitCheckin>> checkinsAsync) {
-    final theme = Theme.of(context);
+  Widget _buildSavedMoney(BuildContext context, Habit habit, double moneySaved, int cleanDays) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: [
-            Text('Last 30 Days', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 150,
-              child: checkinsAsync.when(
-                data: (checkins) {
-                  final now = DateTime.now();
-                  final dailyData = <int, int>{};
-                  for (var i = 29; i >= 0; i--) {
-                    dailyData[i] = 0;
-                  }
-
-                  for (final c in checkins) {
-                    final daysAgo = now.difference(DateTime(c.checkedAt.year, c.checkedAt.month, c.checkedAt.day)).inDays;
-                    if (daysAgo >= 0 && daysAgo < 30) {
-                      if (c.type == CheckinType.clean) {
-                        dailyData[29 - daysAgo] = (dailyData[29 - daysAgo] ?? 0) + 1;
-                      }
-                    }
-                  }
-
-                  final spots = dailyData.entries.map((e) =>
-                    FlSpot(e.key.toDouble(), e.value.toDouble()),
-                  ).toList();
-
-                  return BarChart(
-                    BarChartData(
-                      alignment: BarChartAlignment.spaceAround,
-                      maxY: 3,
-                      barTouchData: BarTouchData(enabled: false),
-                      titlesData: FlTitlesData(
-                        topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                        rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                        leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                        bottomTitles: AxisTitles(
-                          sideTitles: SideTitles(
-                            showTitles: true,
-                            interval: 5,
-                            getTitlesWidget: (value, meta) {
-                              return Text('${(29 - value.toInt())}d', style: theme.textTheme.bodySmall);
-                            },
-                          ),
+            const Icon(Icons.savings, size: 24, color: Colors.green),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Money Saved',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
                         ),
-                      ),
-                      borderData: FlBorderData(show: false),
-                      gridData: const FlGridData(show: false),
-                      barGroups: spots.map((spot) => BarChartGroupData(
-                        x: spot.x.toInt(),
-                        barRods: [
-                          BarChartRodData(
-                            toY: spot.y,
-                            color: Colors.green,
-                            width: 8,
-                            borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-                          ),
-                        ],
-                      )).toList(),
-                    ),
-                  );
-                },
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Center(child: Text(e.toString())),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '$cleanDays clean days · \$${habit.dailyCost.toStringAsFixed(2)}/day',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                        ),
+                  ),
+                ],
               ),
+            ),
+            Text(
+              '\$${moneySaved.toStringAsFixed(2)}',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.green,
+                  ),
             ),
           ],
         ),
@@ -384,50 +334,763 @@ class _HabitDetailScreenState extends ConsumerState<HabitDetailScreen> {
     );
   }
 
-  Widget _buildRecentCheckins(BuildContext context, AsyncValue<List<HabitCheckin>> checkinsAsync) {
-    final theme = Theme.of(context);
+  Widget _buildQuantProgress(BuildContext context, Habit habit, Color color) {
+    final today = DateTime.now();
+    final dayKey = today.dayKey;
+    final count = habit.completions[dayKey]?.count ?? 0;
+    final target = habit.perDayTarget;
+    final ratio = target <= 0 ? 0.0 : (count / target).clamp(0.0, 1.0);
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Recent Activity', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+            Text(
+              "Today's Progress",
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            LinearProgressIndicator(
+              value: ratio,
+              backgroundColor: color.withValues(alpha: 0.2),
+              color: color,
+              minHeight: 12,
+              borderRadius: BorderRadius.circular(6),
+            ),
             const SizedBox(height: 8),
-            checkinsAsync.when(
-              data: (checkins) {
-                if (checkins.isEmpty) {
-                  return const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text('No activity yet'),
+            Text(
+              '${habit.amountText(count)} / ${habit.amountText(target)} ${habit.unitLabel}',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            if (habit.quantKind == QuantKind.water)
+              _buildWaterCups(context, count, target.toInt(), color),
+            if (habit.quantKind == QuantKind.reading)
+              _buildReadingProgress(context, count, target, color),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWaterCups(BuildContext context, double count, int target, Color color) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Row(
+        children: [
+          for (int i = 0; i < target; i++)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Icon(
+                i < count ? Icons.water_drop : Icons.water_drop_outlined,
+                color: i < count ? color : Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
+                size: 20,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReadingProgress(BuildContext context, double count, double target, Color color) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${count.toInt()} / ${target.toInt()} pages',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${((count / target) * 100).clamp(0, 100).toInt()}% complete',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFocusInfo(BuildContext context, Habit habit, Color color) {
+    final focusSessionsAsync = ref.watch(focusSessionsByHabitProvider(habit.id));
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Focus Mode',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'This habit requires a ${habit.focusMinutes}-minute focus session to complete.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            if (habit.focusBreakMinutes > 0)
+              Text(
+                'Break: ${habit.focusBreakMinutes} minutes',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                    ),
+              ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => context.push('/focus?habitId=${habit.id}'),
+              icon: const Icon(Icons.timer),
+              label: const Text('Start Focus Session'),
+            ),
+            const SizedBox(height: 12),
+            focusSessionsAsync.when(
+              data: (sessions) {
+                if (sessions.isEmpty) {
+                  return Text(
+                    'No focus sessions yet',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                        ),
                   );
                 }
                 return Column(
-                  children: checkins.take(10).map((c) => ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      c.type == CheckinType.clean ? Icons.check_circle : Icons.warning_amber,
-                      color: c.type == CheckinType.clean ? Colors.green : Colors.red,
-                      size: 20,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Recent Sessions',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                     ),
-                    title: Text(
-                      c.type == CheckinType.clean ? 'Stayed clean' : 'Relapse',
-                      style: const TextStyle(fontSize: 14),
-                    ),
-                    subtitle: Text(
-                      '${c.checkedAt.day}/${c.checkedAt.month}/${c.checkedAt.year}',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  )).toList(),
+                    const SizedBox(height: 8),
+                    ...sessions.take(5).map((session) => ListTile(
+                          leading: const Icon(Icons.timer, size: 20),
+                          title: Text('${session.targetMinutes} min session'),
+                          subtitle: Text(
+                            '${session.startedAt.day}/${session.startedAt.month}/${session.startedAt.year}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          trailing: Text(
+                            formatDuration(session.seconds),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        )),
+                  ],
                 );
               },
               loading: () => const SizedBox.shrink(),
-              error: (e, _) => Text(e.toString()),
+              error: (_, _) => const SizedBox.shrink(),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildSubstepChecklist(BuildContext context, Habit habit, Color color) {
+    final today = DateTime.now();
+    final dayKey = today.dayKey;
+    final entry = habit.completions[dayKey];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              "Today's Steps",
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            ...habit.substeps.map((substep) {
+              final isChecked = entry?.steps.contains(substep.id) ?? false;
+              return CheckboxListTile(
+                value: isChecked,
+                onChanged: (value) async {
+                  final repo = ref.read(habitRepositoryProvider);
+                  await repo.setStep(habit.id, today, substep.id, value ?? false);
+                  ref.invalidate(habitDetailProvider(widget.habitId));
+                },
+                title: Text(substep.title),
+                activeColor: color,
+                visualDensity: VisualDensity.compact,
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReminders(BuildContext context, Habit habit, Color color) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Reminders',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            ...habit.reminders.map((reminder) => ListTile(
+                  leading: Icon(Icons.notifications, color: color),
+                  title: Text(reminder.timeLabel),
+                  subtitle: Text(reminder.message),
+                  visualDensity: VisualDensity.compact,
+                )),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVacationInfo(BuildContext context, Habit habit, Color color) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Vacation Mode',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            ...habit.vacations.map((vacation) => ListTile(
+                  leading: Icon(Icons.beach_access, color: color),
+                  title: Text('${vacation.start} to ${vacation.end}'),
+                  subtitle: vacation.isOngoing
+                      ? const Text('Active')
+                      : const Text('Scheduled'),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.delete, color: Colors.red),
+                    onPressed: () async {
+                      final updated = habit.copyWith(
+                        vacations: habit.vacations.where((v) => v != vacation).toList(),
+                      );
+                      final repo = ref.read(habitRepositoryProvider);
+                      await repo.update(updated);
+                      ref.invalidate(habitDetailProvider(widget.habitId));
+                    },
+                  ),
+                  visualDensity: VisualDensity.compact,
+                )),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAddVacationButton(BuildContext context, Habit habit, Color color) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Vacation',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Add vacation periods to pause habit tracking',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                  ),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () {
+                showModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  builder: (context) => VacationSheet(habit: habit),
+                );
+              },
+              icon: const Icon(Icons.beach_access),
+              label: const Text('Add Vacation'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCalendar(BuildContext context, Habit habit, Color color) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Activity',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            TableCalendar(
+              firstDay: habit.createdAt,
+              lastDay: DateTime.now().add(const Duration(days: 30)),
+              focusedDay: _focusedDay,
+              calendarFormat: _calendarFormat,
+              onFormatChanged: (format) => setState(() => _calendarFormat = format),
+              onPageChanged: (focusedDay) => _focusedDay = focusedDay,
+              calendarStyle: CalendarStyle(
+                todayDecoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.3),
+                  shape: BoxShape.circle,
+                ),
+                selectedDecoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                ),
+                markerDecoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                ),
+                weekendTextStyle: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                ),
+              ),
+              calendarBuilders: CalendarBuilders(
+                defaultBuilder: (context, day, focusedDay) {
+                  final dayKey = day.dayKey;
+                  final entry = habit.completions[dayKey];
+                  final isCompleted = habit.isCompletedOn(day);
+                  final isNeutral = habit.isNeutralOn(day);
+
+                  if (isNeutral) {
+                    return Center(
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    );
+                  }
+
+                  if (isCompleted) {
+                    return Center(
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Center(
+                          child: Text(
+                            '${entry?.count.toInt() ?? 1}',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onPrimary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+
+                  return Center(
+                    child: Text(
+                      '${day.day}',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHistoryChart(BuildContext context, Habit habit, Color color) {
+    final today = DateTime.now();
+    final startDate = today.subtract(const Duration(days: 29));
+
+    final dailyData = <double>[];
+    for (var i = 0; i < 30; i++) {
+      final day = startDate.add(Duration(days: i));
+      final count = habit.completions[day.dayKey]?.count ?? 0;
+      dailyData.add(count);
+    }
+
+    final target = habit.effectiveTarget > 0 ? habit.effectiveTarget : 1;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Last 30 Days',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 120,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: List.generate(30, (index) {
+                  final value = dailyData[index];
+                  final barHeight = value <= 0
+                      ? 0.0
+                      : (value / target).clamp(0.0, 1.0) * 100;
+                  return Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 1),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: value > 0
+                                    ? color.withValues(alpha: 0.4 + (0.6 * barHeight / 100))
+                                    : Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${startDate.add(Duration(days: index)).day}',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                                  fontSize: 10,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNotesSection(BuildContext context, Habit habit, Color color) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Notes',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              habit.description != null && habit.description!.isNotEmpty
+                  ? habit.description!
+                  : 'No notes yet. Add notes when editing this habit.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                  ),
+            ),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: () => context.push('/habits/${habit.id}/notes'),
+              icon: const Icon(Icons.note),
+              label: const Text('View all notes'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickActions(BuildContext context, Habit habit) {
+    final color = AppColors.getCategoryColor(habit.colorIndex);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Quick Actions',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                _ActionButton(
+                  icon: Icons.edit,
+                  label: 'Edit',
+                  color: color,
+                  onTap: () => context.push('/habits/${habit.id}/edit'),
+                ),
+                _ActionButton(
+                  icon: Icons.insights,
+                  label: 'Stats',
+                  color: AppColors.secondaryLight,
+                  onTap: () => context.push('/statistics'),
+                ),
+                if (habit.kind == HabitKind.negative)
+                  _ActionButton(
+                    icon: Icons.history,
+                    label: 'Journey',
+                    color: Colors.orange,
+                    onTap: () => context.push('/habits/${habit.id}/notes'),
+                  ),
+                if (habit.focusOnly)
+                  _ActionButton(
+                    icon: Icons.timer,
+                    label: 'Focus',
+                    color: Colors.blue,
+                    onTap: () => context.push('/focus?habitId=${habit.id}'),
+                  ),
+                if (habit.kind == HabitKind.quantitative)
+                  _ActionButton(
+                    icon: Icons.insights,
+                    label: 'Quant Stats',
+                    color: Colors.purple,
+                    onTap: () => context.push('/habits/${habit.id}/quant-stats'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget? _buildFab(BuildContext context, Habit habit, Color color) {
+    if (habit.isArchived) return null;
+
+    final today = DateTime.now();
+    final isToday = habit.isCompletedOn(today);
+
+    if (habit.kind == HabitKind.negative) {
+      return FloatingActionButton.extended(
+        onPressed: () async {
+          final repo = ref.read(habitRepositoryProvider);
+          await repo.toggleCompletion(habit.id, today);
+          ref.invalidate(habitDetailProvider(widget.habitId));
+          ref.invalidate(habitStreakProvider(widget.habitId));
+          ref.invalidate(habitLongestStreakProvider(widget.habitId));
+          ref.invalidate(habitTotalCompletionsProvider(widget.habitId));
+          ref.invalidate(habitCleanDaysProvider(widget.habitId));
+          ref.invalidate(habitMoneySavedProvider(widget.habitId));
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(isToday ? 'Relapse recorded' : 'Stayed clean today!'),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
+        },
+        backgroundColor: isToday ? Colors.red : Colors.green,
+        icon: Icon(isToday ? Icons.warning_amber : Icons.check_circle),
+        label: Text(isToday ? 'Relapse' : 'Clean'),
+      );
+    }
+
+    if (habit.kind == HabitKind.quantitative) {
+      return FloatingActionButton.extended(
+        onPressed: () async {
+          final result = await showDialog<double>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: Text('Add ${habit.unitLabel}'),
+              content: _QuantInputDialog(habit: habit),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+              ],
+            ),
+          );
+          if (result != null && result > 0) {
+            final repo = ref.read(habitRepositoryProvider);
+            await repo.addProgress(habit.id, today, result);
+            ref.invalidate(habitDetailProvider(widget.habitId));
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Added ${habit.amountText(result)} ${habit.unitLabel}'),
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            }
+          }
+        },
+        backgroundColor: color,
+        icon: const Icon(Icons.add),
+        label: const Text('Add'),
+      );
+    }
+
+    // Positive habit with substeps
+    if (habit.hasSubsteps) {
+      return null; // Substep checkboxes handle completion
+    }
+
+    return FloatingActionButton(
+      onPressed: () async {
+        final repo = ref.read(habitRepositoryProvider);
+        await repo.toggleCompletion(habit.id, today);
+        ref.invalidate(habitDetailProvider(widget.habitId));
+        ref.invalidate(habitStreakProvider(widget.habitId));
+        ref.invalidate(habitLongestStreakProvider(widget.habitId));
+        ref.invalidate(habitTotalCompletionsProvider(widget.habitId));
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(isToday ? 'Marked incomplete' : 'Completed!'),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      },
+      backgroundColor: isToday ? color.withValues(alpha: 0.3) : color,
+      child: Icon(
+        isToday ? Icons.check_circle : Icons.circle_outlined,
+        color: isToday ? color : Colors.white,
+      ),
+    );
+  }
+}
+
+class _ActionButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _ActionButton({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 100,
+      child: Column(
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: IconButton(
+              icon: Icon(icon, color: color, size: 20),
+              onPressed: onTap,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.bodySmall,
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuantInputDialog extends StatefulWidget {
+  final Habit habit;
+
+  const _QuantInputDialog({required this.habit});
+
+  @override
+  State<_QuantInputDialog> createState() => _QuantInputDialogState();
+}
+
+class _QuantInputDialogState extends State<_QuantInputDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(
+          controller: _controller,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            hintText: 'Enter amount',
+            suffixText: widget.habit.unitLabel,
+          ),
+          autofocus: true,
+          onSubmitted: (value) {
+            final parsed = double.tryParse(value.replaceAll(',', '.'));
+            if (parsed != null && parsed > 0) {
+              Navigator.pop(context, parsed);
+            }
+          },
+        ),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final preset in [0.5, 1, 2, 5, 10])
+              ActionChip(
+                label: Text('${preset.toInt()}'),
+                onPressed: () {
+                  _controller.text = preset.toString();
+                },
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

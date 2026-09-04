@@ -10,6 +10,11 @@ import '../../features/analytics/presentation/screens/analytics_screen.dart';
 import '../../features/habits/presentation/screens/habits_screen.dart';
 import '../../features/habits/presentation/screens/habit_detail_screen.dart';
 import '../../features/habits/presentation/screens/habit_form_screen.dart';
+import '../../features/habits/presentation/screens/notes_screen.dart';
+import '../../features/habits/presentation/screens/quant_stats_page.dart';
+import '../../features/focus/presentation/screens/focus_session_screen.dart';
+import '../../features/focus/presentation/screens/focus_timer_screen.dart';
+import '../../features/statistics/presentation/screens/statistics_screen.dart';
 import '../../features/search/presentation/screens/search_screen.dart';
 import '../../features/settings/presentation/screens/settings_screen.dart';
 
@@ -114,6 +119,73 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
               child: FadeTransition(opacity: animation, child: child),
             );
+          },
+        ),
+      ),
+      GoRoute(
+        path: '/habits/:id/edit',
+        pageBuilder: (context, state) => CustomTransitionPage(
+          child: HabitFormScreen(habitId: state.pathParameters['id']),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            return SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.05),
+                end: Offset.zero,
+              ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
+              child: FadeTransition(opacity: animation, child: child),
+            );
+          },
+        ),
+      ),
+      GoRoute(
+        path: '/habits/:id/notes',
+        pageBuilder: (context, state) => CustomTransitionPage(
+          child: NotesScreen(habitId: state.pathParameters['id']!),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            return SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.05),
+                end: Offset.zero,
+              ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
+              child: FadeTransition(opacity: animation, child: child),
+            );
+          },
+        ),
+      ),
+      GoRoute(
+        path: '/habits/:id/quant-stats',
+        pageBuilder: (context, state) => CustomTransitionPage(
+          child: QuantStatsPage(habitId: state.pathParameters['id']!),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            return SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.05),
+                end: Offset.zero,
+              ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
+              child: FadeTransition(opacity: animation, child: child),
+            );
+          },
+        ),
+      ),
+      GoRoute(
+        path: '/statistics',
+        pageBuilder: (context, state) => const NoTransitionPage(child: StatisticsScreen()),
+      ),
+      GoRoute(
+        path: '/focus',
+        pageBuilder: (context, state) => CustomTransitionPage(
+          child: const FocusSessionScreen(),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            return FadeTransition(opacity: animation, child: child);
+          },
+        ),
+      ),
+      GoRoute(
+        path: '/focus/timer/:sessionId',
+        pageBuilder: (context, state) => CustomTransitionPage(
+          child: FocusTimerScreen(sessionId: state.pathParameters['sessionId']!),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            return FadeTransition(opacity: animation, child: child);
           },
         ),
       ),

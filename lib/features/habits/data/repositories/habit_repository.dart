@@ -1,5 +1,5 @@
-import 'package:uuid/uuid.dart';
-import 'package:sqflite/sqflite.dart';
+import 'dart:convert';
+
 import '../../../../core/database/database_service.dart';
 import '../../domain/entities/habit.dart';
 
@@ -22,17 +22,8 @@ class HabitRepository {
     return Habit.fromMap(maps.first);
   }
 
-  Future<Habit> create(String name, {String? description, int colorIndex = 0}) async {
+  Future<Habit> create(Habit habit) async {
     final db = await _db.database;
-    final now = DateTime.now();
-    final habit = Habit(
-      id: const Uuid().v4(),
-      name: name,
-      description: description,
-      colorIndex: colorIndex,
-      createdAt: now,
-      updatedAt: now,
-    );
     await db.insert(habitsTable, habit.toMap());
     return habit;
   }
@@ -52,152 +43,204 @@ class HabitRepository {
     );
   }
 
+  Future<void> archive(String id) async {
+    final db = await _db.database;
+    await db.update(
+      habitsTable,
+      {'archivedAt': DateTime.now().toIso8601String(), 'updatedAt': DateTime.now().toIso8601String()},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<void> unarchive(String id) async {
+    final db = await _db.database;
+    await db.update(
+      habitsTable,
+      {'archivedAt': null, 'updatedAt': DateTime.now().toIso8601String()},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
   Future<void> delete(String id) async {
     final db = await _db.database;
     await db.delete(habitsTable, where: 'id = ?', whereArgs: [id]);
   }
 
-  Future<List<HabitCheckin>> getCheckins(String habitId, {int limit = 365}) async {
+  // Completion operations
+  Future<void> toggleCompletion(String habitId, DateTime date) async {
+    final habit = await getById(habitId);
+    if (habit == null) return;
     final db = await _db.database;
-    final maps = await db.query(
-      habitCheckinsTable,
-      where: 'habitId = ?',
+    final updated = _toggleCompletion(habit, date);
+    await db.update(
+      habitsTable,
+      {'completions': json.encode(updated), 'updatedAt': DateTime.now().toIso8601String()},
+      where: 'id = ?',
       whereArgs: [habitId],
-      orderBy: 'checkedAt DESC',
-      limit: limit,
     );
-    return maps.map(HabitCheckin.fromMap).toList();
   }
 
-  Future<List<HabitCheckin>> getCheckinsForDateRange(
-    String habitId,
-    DateTime start,
-    DateTime end,
-  ) async {
+  Future<void> setStep(String habitId, DateTime date, String stepId, bool checked) async {
+    final habit = await getById(habitId);
+    if (habit == null) return;
     final db = await _db.database;
-    final maps = await db.query(
-      habitCheckinsTable,
-      where: 'habitId = ? AND checkedAt >= ? AND checkedAt < ?',
-      whereArgs: [habitId, start.toIso8601String(), end.toIso8601String()],
-      orderBy: 'checkedAt DESC',
+    final updated = _setStep(habit, date, stepId, checked);
+    await db.update(
+      habitsTable,
+      {'completions': json.encode(updated), 'updatedAt': DateTime.now().toIso8601String()},
+      where: 'id = ?',
+      whereArgs: [habitId],
     );
-    return maps.map(HabitCheckin.fromMap).toList();
   }
 
-  Future<bool> hasCheckedInToday(String habitId) async {
+  Future<void> addProgress(String habitId, DateTime date, double delta) async {
+    final habit = await getById(habitId);
+    if (habit == null) return;
     final db = await _db.database;
-    final now = DateTime.now();
-    final todayStart = DateTime(now.year, now.month, now.day);
-    final todayEnd = DateTime(now.year, now.month, now.day, 23, 59, 59);
-    final maps = await db.query(
-      habitCheckinsTable,
-      where: 'habitId = ? AND checkedAt >= ? AND checkedAt <= ?',
-      whereArgs: [habitId, todayStart.toIso8601String(), todayEnd.toIso8601String()],
-      limit: 1,
+    final updated = _addProgress(habit, date, delta);
+    await db.update(
+      habitsTable,
+      {'completions': json.encode(updated), 'updatedAt': DateTime.now().toIso8601String()},
+      where: 'id = ?',
+      whereArgs: [habitId],
     );
-    return maps.isNotEmpty;
   }
 
-  Future<HabitCheckin?> getTodayCheckin(String habitId) async {
+  Future<void> setProgress(String habitId, DateTime date, double value) async {
+    final habit = await getById(habitId);
+    if (habit == null) return;
     final db = await _db.database;
-    final now = DateTime.now();
-    final todayStart = DateTime(now.year, now.month, now.day);
-    final todayEnd = DateTime(now.year, now.month, now.day, 23, 59, 59);
-    final maps = await db.query(
-      habitCheckinsTable,
-      where: 'habitId = ? AND checkedAt >= ? AND checkedAt <= ?',
-      whereArgs: [habitId, todayStart.toIso8601String(), todayEnd.toIso8601String()],
-      limit: 1,
+    final updated = _setProgress(habit, date, value);
+    await db.update(
+      habitsTable,
+      {'completions': json.encode(updated), 'updatedAt': DateTime.now().toIso8601String()},
+      where: 'id = ?',
+      whereArgs: [habitId],
     );
-    if (maps.isEmpty) return null;
-    return HabitCheckin.fromMap(maps.first);
   }
 
-  Future<HabitCheckin> checkin(String habitId, CheckinType type, {String? notes}) async {
-    final alreadyChecked = await hasCheckedInToday(habitId);
-    if (alreadyChecked) {
-      throw StateError('Already checked in today');
-    }
-    final db = await _db.database;
-    final checkin = HabitCheckin(
-      id: const Uuid().v4(),
-      habitId: habitId,
-      type: type,
-      checkedAt: DateTime.now(),
-      notes: notes,
-    );
-    await db.insert(habitCheckinsTable, checkin.toMap());
-    return checkin;
-  }
-
-  Future<int> getCurrentStreak(String habitId) async {
-    final checkins = await getCheckins(habitId);
-    if (checkins.isEmpty) return 0;
-    int streak = 0;
-    DateTime? expectedDate;
-    for (final checkin in checkins) {
-      if (checkin.type == CheckinType.relapse) break;
-      final checkinDate = DateTime(
-        checkin.checkedAt.year, checkin.checkedAt.month, checkin.checkedAt.day,
-      );
-      if (expectedDate == null) {
-        expectedDate = checkinDate;
-        streak = 1;
+  Map<String, Completion> _toggleCompletion(Habit habit, DateTime date) {
+    final completions = Map<String, Completion>.from(habit.completions);
+    if (habit.kind == HabitKind.negative) {
+      if (date.atMidnight.isBefore(habit.createdAt.atMidnight)) {
+        completions.remove(date.dayKey);
       } else {
-        final diff = expectedDate.difference(checkinDate).inDays;
-        if (diff == 1) {
-          streak++;
-          expectedDate = checkinDate;
-        } else if (diff == 0) {
-          continue;
+        if (habit.isCompletedOn(date)) {
+          completions.remove(date.dayKey);
         } else {
-          break;
+          completions[date.dayKey] = Completion(
+            date: date.dayKey,
+            hour: DateTime.now().hour,
+            minute: DateTime.now().minute,
+            marks: [DateTime.now().hour * 60 + DateTime.now().minute],
+          );
         }
       }
-    }
-    return streak;
-  }
-
-  Future<int> getLongestStreak(String habitId) async {
-    final checkins = await getCheckins(habitId);
-    if (checkins.isEmpty) return 0;
-    int longestStreak = 0;
-    int currentStreak = 0;
-    DateTime? lastDate;
-    final reversed = List<HabitCheckin>.from(checkins).reversed.toList();
-    for (final checkin in reversed) {
-      final date = DateTime(
-        checkin.checkedAt.year, checkin.checkedAt.month, checkin.checkedAt.day,
-      );
-      if (checkin.type == CheckinType.relapse) {
-        longestStreak = longestStreak > currentStreak ? longestStreak : currentStreak;
-        currentStreak = 0;
-        lastDate = null;
-        continue;
-      }
-      if (lastDate == null) {
-        currentStreak = 1;
+    } else {
+      if (habit.hasSubsteps) {
+        final all = habit.substeps.map((s) => s.id).toSet();
+        if (habit.isCompletedOn(date)) {
+          completions.remove(date.dayKey);
+        } else {
+          completions[date.dayKey] = Completion(
+            date: date.dayKey,
+            count: all.length.toDouble(),
+            steps: all,
+            hour: DateTime.now().hour,
+            minute: DateTime.now().minute,
+            marks: [DateTime.now().hour * 60 + DateTime.now().minute],
+          );
+        }
       } else {
-        final diff = date.difference(lastDate).inDays;
-        if (diff == 1) {
-          currentStreak++;
-        } else if (diff > 1) {
-          longestStreak = longestStreak > currentStreak ? longestStreak : currentStreak;
-          currentStreak = 1;
+        if (habit.isCompletedOn(date)) {
+          completions.remove(date.dayKey);
+        } else {
+          completions[date.dayKey] = Completion(
+            date: date.dayKey,
+            count: habit.kind == HabitKind.quantitative
+                ? (habit.perDayTarget <= 0 ? 1 : habit.perDayTarget)
+                : 1,
+            hour: DateTime.now().hour,
+            minute: DateTime.now().minute,
+            marks: [DateTime.now().hour * 60 + DateTime.now().minute],
+          );
         }
       }
-      lastDate = date;
     }
-    longestStreak = longestStreak > currentStreak ? longestStreak : currentStreak;
-    return longestStreak;
+    return completions;
   }
 
-  Future<int> getRelapseCount(String habitId) async {
-    final db = await _db.database;
-    final result = await db.rawQuery(
-      'SELECT COUNT(*) as count FROM $habitCheckinsTable WHERE habitId = ? AND type = 1',
-      [habitId],
-    );
-    return Sqflite.firstIntValue(result) ?? 0;
+  Map<String, Completion> _setStep(Habit habit, DateTime date, String stepId, bool checked) {
+    final completions = Map<String, Completion>.from(habit.completions);
+    final entry = completions[date.dayKey];
+    final steps = {...?entry?.steps};
+    if (checked) {
+      steps.add(stepId);
+    } else {
+      steps.remove(stepId);
+    }
+    final valid = habit.substeps.map((s) => s.id).toSet();
+    steps.retainWhere(valid.contains);
+    if (steps.isEmpty) {
+      completions.remove(date.dayKey);
+    } else {
+      completions[date.dayKey] = Completion(
+        date: date.dayKey,
+        count: steps.length.toDouble(),
+        steps: steps,
+        hour: DateTime.now().hour,
+        minute: DateTime.now().minute,
+        marks: checked
+            ? (entry?.plus(DateTime.now().hour * 60 + DateTime.now().minute) ??
+                [DateTime.now().hour * 60 + DateTime.now().minute])
+            : (entry?.marks ?? const []),
+      );
+    }
+    return completions;
+  }
+
+  Map<String, Completion> _addProgress(Habit habit, DateTime date, double delta) {
+    final completions = Map<String, Completion>.from(habit.completions);
+    final next = _roundAmount((completions[date.dayKey]?.count ?? 0) + delta);
+    if (next <= 0) {
+      completions.remove(date.dayKey);
+    } else {
+      completions[date.dayKey] = Completion(
+        date: date.dayKey,
+        count: next,
+        hour: DateTime.now().hour,
+        minute: DateTime.now().minute,
+        marks: delta > 0
+            ? (completions[date.dayKey]?.plus(DateTime.now().hour * 60 + DateTime.now().minute) ??
+                [DateTime.now().hour * 60 + DateTime.now().minute])
+            : (completions[date.dayKey]?.marks ?? const []),
+      );
+    }
+    return completions;
+  }
+
+  Map<String, Completion> _setProgress(Habit habit, DateTime date, double value) {
+    final completions = Map<String, Completion>.from(habit.completions);
+    final rounded = _roundAmount(value);
+    if (rounded <= 0) {
+      completions.remove(date.dayKey);
+    } else {
+      completions[date.dayKey] = Completion(
+        date: date.dayKey,
+        count: rounded,
+        hour: DateTime.now().hour,
+        minute: DateTime.now().minute,
+        marks: completions[date.dayKey]?.marks ?? [DateTime.now().hour * 60 + DateTime.now().minute],
+      );
+    }
+    return completions;
+  }
+
+  double _roundAmount(double value) {
+    if (value < 10) return (value * 10).round() / 10;
+    if (value < 100) return value.round().toDouble();
+    return value.round().toDouble();
   }
 }

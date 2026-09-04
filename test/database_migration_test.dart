@@ -196,6 +196,16 @@ void main() {
       'procrastinationScore': 0.0,
       'notes': null,
     });
+    await oldDb.insert(habitsTable, {
+      'id': 'v1_habit',
+      'name': 'Legacy habit',
+      'description': null,
+      'iconName': null,
+      'colorIndex': 0,
+      'isActive': 1,
+      'createdAt': '2025-01-01T00:00:00.000',
+      'updatedAt': '2025-01-01T00:00:00.000',
+    });
     await oldDb.close();
 
     final service = DatabaseService();
@@ -216,6 +226,8 @@ void main() {
         completionsTable,
         habitsTable,
         habitCheckinsTable,
+        habitNotesTable,
+        focusSessionsTable,
         dailySummariesTable,
       ]),
       isTrue,
@@ -253,6 +265,19 @@ void main() {
       'SELECT COUNT(*) AS c FROM $activitiesTable WHERE isPreset = 1',
     )).single['c'] as int;
     expect(presetCount, 10);
+
+    // v5 migration adds habit columns
+    final habit = (await db.query(
+      habitsTable,
+      where: 'id = ?',
+      whereArgs: ['v1_habit'],
+    )).single;
+    expect(habit['name'], 'Legacy habit');
+    expect(habit['kind'], 0); // default HabitKind.positive
+
+    // v6 migration creates habit_notes and focus_sessions tables
+    expect(tableNames.contains(habitNotesTable), isTrue);
+    expect(tableNames.contains(focusSessionsTable), isTrue);
 
     await service.close();
   });
@@ -326,6 +351,8 @@ void main() {
         completionsTable,
         habitsTable,
         habitCheckinsTable,
+        habitNotesTable,
+        focusSessionsTable,
         dailySummariesTable,
       ]),
       isTrue,
