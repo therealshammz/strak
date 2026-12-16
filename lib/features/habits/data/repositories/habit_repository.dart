@@ -11,7 +11,11 @@ class HabitRepository {
   Future<List<Habit>> getAll({bool includeInactive = false}) async {
     final db = await _db.database;
     final where = includeInactive ? null : 'isActive = 1';
-    final maps = await db.query(habitsTable, where: where, orderBy: 'createdAt DESC');
+    final maps = await db.query(
+      habitsTable,
+      where: where,
+      orderBy: 'createdAt DESC',
+    );
     return maps.map(Habit.fromMap).toList();
   }
 
@@ -30,7 +34,12 @@ class HabitRepository {
 
   Future<void> update(Habit habit) async {
     final db = await _db.database;
-    await db.update(habitsTable, habit.toMap(), where: 'id = ?', whereArgs: [habit.id]);
+    await db.update(
+      habitsTable,
+      habit.toMap(),
+      where: 'id = ?',
+      whereArgs: [habit.id],
+    );
   }
 
   Future<void> deactivate(String id) async {
@@ -47,7 +56,10 @@ class HabitRepository {
     final db = await _db.database;
     await db.update(
       habitsTable,
-      {'archivedAt': DateTime.now().toIso8601String(), 'updatedAt': DateTime.now().toIso8601String()},
+      {
+        'archivedAt': DateTime.now().toIso8601String(),
+        'updatedAt': DateTime.now().toIso8601String(),
+      },
       where: 'id = ?',
       whereArgs: [id],
     );
@@ -76,20 +88,31 @@ class HabitRepository {
     final updated = _toggleCompletion(habit, date);
     await db.update(
       habitsTable,
-      {'completions': json.encode(updated), 'updatedAt': DateTime.now().toIso8601String()},
+      {
+        'completions': _encodeCompletions(updated),
+        'updatedAt': DateTime.now().toIso8601String(),
+      },
       where: 'id = ?',
       whereArgs: [habitId],
     );
   }
 
-  Future<void> setStep(String habitId, DateTime date, String stepId, bool checked) async {
+  Future<void> setStep(
+    String habitId,
+    DateTime date,
+    String stepId,
+    bool checked,
+  ) async {
     final habit = await getById(habitId);
     if (habit == null) return;
     final db = await _db.database;
     final updated = _setStep(habit, date, stepId, checked);
     await db.update(
       habitsTable,
-      {'completions': json.encode(updated), 'updatedAt': DateTime.now().toIso8601String()},
+      {
+        'completions': _encodeCompletions(updated),
+        'updatedAt': DateTime.now().toIso8601String(),
+      },
       where: 'id = ?',
       whereArgs: [habitId],
     );
@@ -102,7 +125,10 @@ class HabitRepository {
     final updated = _addProgress(habit, date, delta);
     await db.update(
       habitsTable,
-      {'completions': json.encode(updated), 'updatedAt': DateTime.now().toIso8601String()},
+      {
+        'completions': _encodeCompletions(updated),
+        'updatedAt': DateTime.now().toIso8601String(),
+      },
       where: 'id = ?',
       whereArgs: [habitId],
     );
@@ -115,28 +141,34 @@ class HabitRepository {
     final updated = _setProgress(habit, date, value);
     await db.update(
       habitsTable,
-      {'completions': json.encode(updated), 'updatedAt': DateTime.now().toIso8601String()},
+      {
+        'completions': _encodeCompletions(updated),
+        'updatedAt': DateTime.now().toIso8601String(),
+      },
       where: 'id = ?',
       whereArgs: [habitId],
     );
   }
+
+  String _encodeCompletions(Map<String, Completion> completions) => json.encode(
+    completions.map((key, value) => MapEntry(key, value.toMap())),
+  );
 
   Map<String, Completion> _toggleCompletion(Habit habit, DateTime date) {
     final completions = Map<String, Completion>.from(habit.completions);
     if (habit.kind == HabitKind.negative) {
       if (date.atMidnight.isBefore(habit.createdAt.atMidnight)) {
         completions.remove(date.dayKey);
+      } else if (completions.containsKey(date.dayKey)) {
+        // A completion entry marks a relapse; toggling again returns to clean.
+        completions.remove(date.dayKey);
       } else {
-        if (habit.isCompletedOn(date)) {
-          completions.remove(date.dayKey);
-        } else {
-          completions[date.dayKey] = Completion(
-            date: date.dayKey,
-            hour: DateTime.now().hour,
-            minute: DateTime.now().minute,
-            marks: [DateTime.now().hour * 60 + DateTime.now().minute],
-          );
-        }
+        completions[date.dayKey] = Completion(
+          date: date.dayKey,
+          hour: DateTime.now().hour,
+          minute: DateTime.now().minute,
+          marks: [DateTime.now().hour * 60 + DateTime.now().minute],
+        );
       }
     } else {
       if (habit.hasSubsteps) {
@@ -172,7 +204,12 @@ class HabitRepository {
     return completions;
   }
 
-  Map<String, Completion> _setStep(Habit habit, DateTime date, String stepId, bool checked) {
+  Map<String, Completion> _setStep(
+    Habit habit,
+    DateTime date,
+    String stepId,
+    bool checked,
+  ) {
     final completions = Map<String, Completion>.from(habit.completions);
     final entry = completions[date.dayKey];
     final steps = {...?entry?.steps};
@@ -194,14 +231,18 @@ class HabitRepository {
         minute: DateTime.now().minute,
         marks: checked
             ? (entry?.plus(DateTime.now().hour * 60 + DateTime.now().minute) ??
-                [DateTime.now().hour * 60 + DateTime.now().minute])
+                  [DateTime.now().hour * 60 + DateTime.now().minute])
             : (entry?.marks ?? const []),
       );
     }
     return completions;
   }
 
-  Map<String, Completion> _addProgress(Habit habit, DateTime date, double delta) {
+  Map<String, Completion> _addProgress(
+    Habit habit,
+    DateTime date,
+    double delta,
+  ) {
     final completions = Map<String, Completion>.from(habit.completions);
     final next = _roundAmount((completions[date.dayKey]?.count ?? 0) + delta);
     if (next <= 0) {
@@ -213,15 +254,21 @@ class HabitRepository {
         hour: DateTime.now().hour,
         minute: DateTime.now().minute,
         marks: delta > 0
-            ? (completions[date.dayKey]?.plus(DateTime.now().hour * 60 + DateTime.now().minute) ??
-                [DateTime.now().hour * 60 + DateTime.now().minute])
+            ? (completions[date.dayKey]?.plus(
+                    DateTime.now().hour * 60 + DateTime.now().minute,
+                  ) ??
+                  [DateTime.now().hour * 60 + DateTime.now().minute])
             : (completions[date.dayKey]?.marks ?? const []),
       );
     }
     return completions;
   }
 
-  Map<String, Completion> _setProgress(Habit habit, DateTime date, double value) {
+  Map<String, Completion> _setProgress(
+    Habit habit,
+    DateTime date,
+    double value,
+  ) {
     final completions = Map<String, Completion>.from(habit.completions);
     final rounded = _roundAmount(value);
     if (rounded <= 0) {
@@ -232,7 +279,9 @@ class HabitRepository {
         count: rounded,
         hour: DateTime.now().hour,
         minute: DateTime.now().minute,
-        marks: completions[date.dayKey]?.marks ?? [DateTime.now().hour * 60 + DateTime.now().minute],
+        marks:
+            completions[date.dayKey]?.marks ??
+            [DateTime.now().hour * 60 + DateTime.now().minute],
       );
     }
     return completions;

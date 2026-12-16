@@ -18,23 +18,23 @@ class FocusSession {
   int get minutes => seconds ~/ 60;
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'habitId': habitId,
-        'targetMinutes': targetMinutes,
-        'seconds': seconds,
-        'completed': completed,
-        'startedAt': startedAt.toIso8601String(),
-      };
+    'id': id,
+    'habitId': habitId,
+    'targetMinutes': targetMinutes,
+    'seconds': seconds,
+    'completed': completed ? 1 : 0,
+    'startedAt': startedAt.toIso8601String(),
+  };
 
   factory FocusSession.fromMap(Map<String, dynamic> map) => FocusSession(
-        id: map['id'] as String,
-        habitId: (map['habitId'] ?? '') as String,
-        targetMinutes: ((map['targetMinutes'] ?? 0) as num).toInt(),
-        seconds: ((map['seconds'] ?? 0) as num).toInt(),
-        completed: (map['completed'] ?? false) as bool,
-        startedAt: DateTime.tryParse((map['startedAt'] ?? '') as String) ??
-            DateTime.now(),
-      );
+    id: map['id'] as String,
+    habitId: (map['habitId'] ?? '') as String,
+    targetMinutes: ((map['targetMinutes'] ?? 0) as num).toInt(),
+    seconds: ((map['seconds'] ?? 0) as num).toInt(),
+    completed: _asBool(map['completed']),
+    startedAt:
+        DateTime.tryParse((map['startedAt'] ?? '') as String) ?? DateTime.now(),
+  );
 }
 
 String formatDuration(int seconds) {
@@ -50,4 +50,10 @@ String formatHoursShort(int seconds) {
   if (h == 0 && m == 0) return '${seconds}s';
   if (h == 0) return '${m}m';
   return m == 0 ? '${h}h' : '${h}h ${m}m';
+}
+
+bool _asBool(dynamic value) {
+  if (value is bool) return value;
+  if (value is num) return value != 0;
+  return false;
 }

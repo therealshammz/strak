@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 enum NoteType { note, planned, completed }
@@ -40,46 +42,58 @@ class HabitNote {
     int? minutes,
     List<String>? photos,
     bool clearMinutes = false,
-  }) =>
-      HabitNote(
-        id: id,
-        habitId: habitId,
-        date: date,
-        type: type ?? this.type,
-        text: text ?? this.text,
-        minutes: clearMinutes ? null : (minutes ?? this.minutes),
-        photos: photos ?? this.photos,
-        createdAt: createdAt,
-      );
+  }) => HabitNote(
+    id: id,
+    habitId: habitId,
+    date: date,
+    type: type ?? this.type,
+    text: text ?? this.text,
+    minutes: clearMinutes ? null : (minutes ?? this.minutes),
+    photos: photos ?? this.photos,
+    createdAt: createdAt,
+  );
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'habitId': habitId,
-        'date': date,
-        'type': type.index,
-        'text': text,
-        'minutes': minutes,
-        'photos': photos,
-        'createdAt': createdAt.toIso8601String(),
-      };
+    'id': id,
+    'habitId': habitId,
+    'date': date,
+    'type': type.index,
+    'text': text,
+    'minutes': minutes,
+    'photos': jsonEncode(photos),
+    'createdAt': createdAt.toIso8601String(),
+  };
 
   factory HabitNote.fromMap(Map<String, dynamic> map) => HabitNote(
-        id: map['id'] as String,
-        habitId: (map['habitId'] ?? '') as String,
-        date: (map['date'] ?? '') as String,
-        type: NoteType.values[((map['type'] ?? 0) as num).toInt().clamp(0, 2)],
-        text: (map['text'] ?? '') as String,
-        minutes: (map['minutes'] as num?)?.toInt(),
-        photos: (map['photos'] as List?)?.map((p) => p as String).toList() ??
-            const [],
-        createdAt:
-            DateTime.tryParse((map['createdAt'] ?? '') as String) ??
-                DateTime.now(),
-      );
+    id: map['id'] as String,
+    habitId: (map['habitId'] ?? '') as String,
+    date: (map['date'] ?? '') as String,
+    type: NoteType.values[((map['type'] ?? 0) as num).toInt().clamp(0, 2)],
+    text: (map['text'] ?? '') as String,
+    minutes: (map['minutes'] as num?)?.toInt(),
+    photos: _decodePhotos(map['photos']),
+    createdAt:
+        DateTime.tryParse((map['createdAt'] ?? '') as String) ?? DateTime.now(),
+  );
 }
 
 Color noteTypeColor(BuildContext context, NoteType type) => switch (type) {
-      NoteType.note => Theme.of(context).colorScheme.primary,
-      NoteType.planned => Colors.orange,
-      NoteType.completed => Colors.green,
-    };
+  NoteType.note => Theme.of(context).colorScheme.primary,
+  NoteType.planned => Colors.orange,
+  NoteType.completed => Colors.green,
+};
+
+List<String> _decodePhotos(dynamic raw) {
+  if (raw == null) return const [];
+  if (raw is List) return raw.map((p) => p as String).toList();
+  if (raw is String) {
+    if (raw.trim().isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) return decoded.map((p) => p.toString()).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+  return const [];
+}

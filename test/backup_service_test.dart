@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:activity_tracker/features/export/providers/backup_service.dart';
+import 'package:activity_tracker/features/habits/domain/entities/habit.dart';
 import 'package:activity_tracker/features/import/import_service.dart';
 
 Map<String, dynamic> _strakHabit({
@@ -163,12 +164,14 @@ void main() {
       expect(data.focus, hasLength(1));
       expect(data.categories, hasLength(1));
 
-      final habit = data.habits.single;
-      expect(habit['name'], 'No sugar');
-      expect(habit['kind'], 1);
-      expect(habit['colorIndex'], ImportService.nearestColorIndex(0xFFE53935));
-      expect(habit['completions']['2026-07-02'], isNotNull);
-      expect(habit['iconName'], 'coffee');
+      final habit = Habit.fromMap(
+        Map<String, dynamic>.from(data.habits.single),
+      );
+      expect(habit.name, 'No sugar');
+      expect(habit.kind, HabitKind.negative);
+      expect(habit.colorIndex, ImportService.nearestColorIndex(0xFFE53935));
+      expect(habit.completions['2026-07-02'], isNotNull);
+      expect(habit.iconName, 'coffee');
 
       final category = data.categories.single;
       expect(category['name'], 'Health');

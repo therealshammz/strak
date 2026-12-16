@@ -102,7 +102,7 @@ Release signing uses `android/key.properties` when present (standard Flutter key
 flutter test
 ```
 
-Currently 140 tests cover the procrastination engine, behavior insights engine, analytics service, CSV export, backup parsing/restore, automatic backup cadence, import parsers (Loop, HabitKit, Habitica, HabitBull/CSV), app-lock grace-period logic, settings persistence/reactivity, celebration overlay selection, database migrations (v1/v3 → v6, fresh-create seed), habit entity methods, quant stats, focus stats, and an app render smoke test.
+Currently 146 tests cover the procrastination engine, behavior insights engine, analytics service, CSV export, backup parsing/restore, automatic backup cadence, import parsers (Loop, HabitKit, Habitica, HabitBull/CSV), app-lock grace-period logic, settings persistence/reactivity, celebration overlay selection, sqflite persistence round trips (habits, notes, focus sessions), database migrations (v1/v3 → v6, fresh-create seed), habit entity methods, quant stats, focus stats, and an app render smoke test.
 
 ## Attribution
 

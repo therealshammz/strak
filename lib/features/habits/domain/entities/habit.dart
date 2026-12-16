@@ -10,18 +10,19 @@ enum HabitInterval { daily, weekly, monthly, weekdays, everyXDays }
 // Extension for interval labels
 extension HabitIntervalLabel on HabitInterval {
   String get label => switch (this) {
-        HabitInterval.daily => 'Daily',
-        HabitInterval.weekly => 'Weekly',
-        HabitInterval.monthly => 'Monthly',
-        HabitInterval.weekdays => 'Days',
-        HabitInterval.everyXDays => 'Interval',
-      };
+    HabitInterval.daily => 'Daily',
+    HabitInterval.weekly => 'Weekly',
+    HabitInterval.monthly => 'Monthly',
+    HabitInterval.weekdays => 'Days',
+    HabitInterval.everyXDays => 'Interval',
+  };
 }
 
 // Date extensions for convenience
 extension DateTimeExtensions on DateTime {
   DateTime get atMidnight => DateTime(year, month, day);
-  String get dayKey => '$year-${month.toString().padLeft(2, '0')}-${day.toString().padLeft(2, '0')}';
+  String get dayKey =>
+      '$year-${month.toString().padLeft(2, '0')}-${day.toString().padLeft(2, '0')}';
 }
 
 // Main Habit entity
@@ -121,13 +122,18 @@ class Habit {
   bool get hasSubsteps => substeps.isNotEmpty;
   bool get isPlanned => startMinute >= 0;
 
-  int get endMinute => (startMinute + durationMinutes).clamp(startMinute, 24 * 60);
+  int get endMinute =>
+      (startMinute + durationMinutes).clamp(startMinute, 24 * 60);
 
-  bool get isTimeAmount => kind == HabitKind.quantitative && quantKind == QuantKind.time;
+  bool get isTimeAmount =>
+      kind == HabitKind.quantitative && quantKind == QuantKind.time;
 
-  String amountText(double value) => isTimeAmount ? '${value.toInt()}m' : '$value ${unitLabel.isEmpty ? '' : unitLabel}';
+  String amountText(double value) => isTimeAmount
+      ? '${value.toInt()}m'
+      : '$value ${unitLabel.isEmpty ? '' : unitLabel}';
 
-  bool get needsFocusSession => focusOnly && kind == HabitKind.positive && substeps.isEmpty;
+  bool get needsFocusSession =>
+      focusOnly && kind == HabitKind.positive && substeps.isEmpty;
 
   bool blocksManualCheck(DateTime date, {bool fromFocus = false}) =>
       needsFocusSession && !fromFocus && !isCompletedOn(date);
@@ -163,7 +169,9 @@ class Habit {
       isCompletedOn(date) || _doneAheadOf(date);
 
   bool _doneAheadOf(DateTime date) {
-    if (interval != HabitInterval.everyXDays || scheduleEvery <= 1) return false;
+    if (interval != HabitInterval.everyXDays || scheduleEvery <= 1) {
+      return false;
+    }
     final floor = createdAt.atMidnight;
     var cursor = date.atMidnight;
     for (var step = 1; step < scheduleEvery; step++) {
@@ -175,7 +183,9 @@ class Habit {
   }
 
   bool isCoveredOn(DateTime date) {
-    if (interval != HabitInterval.everyXDays || scheduleEvery <= 1) return false;
+    if (interval != HabitInterval.everyXDays || scheduleEvery <= 1) {
+      return false;
+    }
     var cursor = date.atMidnight;
     if (isScheduledOn(cursor) || cursor.isAfter(DateTime.now().atMidnight)) {
       return false;
@@ -303,7 +313,9 @@ class Habit {
         }
         weekStart = weekStart.subtract(const Duration(days: 7));
         while (_countInRange(
-                weekStart, weekStart.add(const Duration(days: 6))) >=
+              weekStart,
+              weekStart.add(const Duration(days: 6)),
+            ) >=
             targetFrequency) {
           streak++;
           weekStart = weekStart.subtract(const Duration(days: 7));
@@ -312,14 +324,20 @@ class Habit {
 
       case HabitInterval.monthly:
         var monthStart = DateTime(now.year, now.month, 1);
-        final monthEnd =
-            DateTime(now.year, now.month + 1, 1).subtract(const Duration(days: 1));
+        final monthEnd = DateTime(
+          now.year,
+          now.month + 1,
+          1,
+        ).subtract(const Duration(days: 1));
         var streak = 0;
         if (_countInRange(monthStart, monthEnd) >= targetFrequency) streak++;
         monthStart = DateTime(monthStart.year, monthStart.month - 1, 1);
         while (true) {
-          final end = DateTime(monthStart.year, monthStart.month + 1, 1)
-              .subtract(const Duration(days: 1));
+          final end = DateTime(
+            monthStart.year,
+            monthStart.month + 1,
+            1,
+          ).subtract(const Duration(days: 1));
           if (_countInRange(monthStart, end) < targetFrequency) break;
           streak++;
           monthStart = DateTime(monthStart.year, monthStart.month - 1, 1);
@@ -383,8 +401,9 @@ class Habit {
     }
 
     if (completions.isEmpty) return 0;
-    final dates = completions.keys.map(_parseDayKey).whereType<DateTime>().toList()
-      ..sort((a, b) => a.compareTo(b));
+    final dates =
+        completions.keys.map(_parseDayKey).whereType<DateTime>().toList()
+          ..sort((a, b) => a.compareTo(b));
 
     switch (interval) {
       case HabitInterval.daily:
@@ -405,9 +424,10 @@ class Habit {
         return best;
 
       case HabitInterval.weekly:
-        var start = dates.first.subtract(Duration(days: dates.first.weekday - 1));
-        final end =
-            dates.last.add(Duration(days: 7 - dates.last.weekday));
+        var start = dates.first.subtract(
+          Duration(days: dates.first.weekday - 1),
+        );
+        final end = dates.last.add(Duration(days: 7 - dates.last.weekday));
         var best = 0;
         var run = 0;
         while (!start.isAfter(end)) {
@@ -424,13 +444,19 @@ class Habit {
 
       case HabitInterval.monthly:
         var start = DateTime(dates.first.year, dates.first.month, 1);
-        final end = DateTime(dates.last.year, dates.last.month + 1, 1)
-            .subtract(const Duration(days: 1));
+        final end = DateTime(
+          dates.last.year,
+          dates.last.month + 1,
+          1,
+        ).subtract(const Duration(days: 1));
         var best = 0;
         var run = 0;
         while (!start.isAfter(end)) {
-          final mEnd = DateTime(start.year, start.month + 1, 1)
-              .subtract(const Duration(days: 1));
+          final mEnd = DateTime(
+            start.year,
+            start.month + 1,
+            1,
+          ).subtract(const Duration(days: 1));
           if (_countInRange(start, mEnd) >= targetFrequency) {
             run++;
           } else {
@@ -492,7 +518,9 @@ class Habit {
   int get totalCompletions {
     if (hasSubsteps) {
       final ids = substeps.map((s) => s.id).toSet();
-      return completions.values.where((c) => ids.every(c.steps.contains)).length;
+      return completions.values
+          .where((c) => ids.every(c.steps.contains))
+          .length;
     }
     return completions.values.where((c) => c.count >= perDayTarget).length;
   }
@@ -602,7 +630,7 @@ class Habit {
       'kind': kind.index,
       'interval': interval.index,
       'targetFrequency': targetFrequency,
-      'scheduleWeekdays': scheduleWeekdays,
+      'scheduleWeekdays': json.encode(scheduleWeekdays),
       'scheduleEvery': scheduleEvery,
       'perDayTarget': perDayTarget,
       'unitLabel': unitLabel,
@@ -616,11 +644,13 @@ class Habit {
       'tracking': tracking ? 1 : 0,
       'startMinute': startMinute,
       'durationMinutes': durationMinutes,
-      'substeps': substeps.map((s) => s.toMap()).toList(),
-      'vacations': vacations.map((v) => v.toMap()).toList(),
-      'restDays': restDays,
-      'reminders': reminders.map((r) => r.toMap()).toList(),
-      'completions': completions.map((key, value) => MapEntry(key, value.toMap())),
+      'substeps': json.encode(substeps.map((s) => s.toMap()).toList()),
+      'vacations': json.encode(vacations.map((v) => v.toMap()).toList()),
+      'restDays': json.encode(restDays),
+      'reminders': json.encode(reminders.map((r) => r.toMap()).toList()),
+      'completions': json.encode(
+        completions.map((key, value) => MapEntry(key, value.toMap())),
+      ),
       if (archivedAt != null) 'archivedAt': archivedAt!.toIso8601String(),
     };
   }
@@ -633,38 +663,66 @@ class Habit {
       iconName: map['iconName'] as String?,
       category: (map['category'] as String?) ?? '',
       coverPath: (map['coverPath'] as String?) ?? '',
-      colorIndex: (map['colorIndex'] as int?) ?? 0,
-      isActive: (map['isActive'] as int) == 1,
+      colorIndex: ((map['colorIndex'] as num?) ?? 0).toInt(),
+      isActive: map['isActive'] == true || map['isActive'] == 1,
       createdAt: DateTime.parse(map['createdAt'] as String),
       updatedAt: DateTime.parse(map['updatedAt'] as String),
-      kind: HabitKind.values[(map['kind'] as int?) ?? 0],
-      interval: HabitInterval.values[(map['interval'] as int?) ?? 0],
-      targetFrequency: (map['targetFrequency'] as int?) ?? 1,
-      scheduleWeekdays: (map['scheduleWeekdays'] as List?)?.map((e) => e as int).toList() ?? [1, 3, 5],
-      scheduleEvery: (map['scheduleEvery'] as int?) ?? 2,
+      kind:
+          HabitKind.values[((map['kind'] as num?) ?? 0).toInt().clamp(
+            0,
+            HabitKind.values.length - 1,
+          )],
+      interval:
+          HabitInterval.values[((map['interval'] as num?) ?? 0).toInt().clamp(
+            0,
+            HabitInterval.values.length - 1,
+          )],
+      targetFrequency: ((map['targetFrequency'] as num?) ?? 1).toInt(),
+      scheduleWeekdays: map['scheduleWeekdays'] == null
+          ? [1, 3, 5]
+          : _decodeJsonList(
+              map['scheduleWeekdays'],
+            ).map((e) => (e as num).toInt()).toList(),
+      scheduleEvery: ((map['scheduleEvery'] as num?) ?? 2).toInt(),
       perDayTarget: ((map['perDayTarget'] ?? 1) as num).toDouble(),
       unitLabel: (map['unitLabel'] as String?) ?? '',
       incrementAmount: ((map['incrementAmount'] ?? 1) as num).toDouble(),
-      quantKind: QuantKind.values[(map['quantKind'] as int?) ?? 0],
+      quantKind:
+          QuantKind.values[((map['quantKind'] as num?) ?? 0).toInt().clamp(
+            0,
+            QuantKind.values.length - 1,
+          )],
       bookCoverPath: (map['bookCoverPath'] as String?) ?? '',
       dailyCost: ((map['dailyCost'] ?? 0) as num).toDouble(),
-      focusOnly: (map['focusOnly'] as int) == 1,
+      focusOnly: map['focusOnly'] == true || map['focusOnly'] == 1,
       focusMinutes: ((map['focusMinutes'] ?? 25) as num).toInt(),
       focusBreakMinutes: ((map['focusBreakMinutes'] ?? 0) as num).toInt(),
-      tracking: (map['tracking'] as int) == 1,
+      tracking: map['tracking'] == true || map['tracking'] == 1,
       startMinute: ((map['startMinute'] ?? -1) as num).toInt(),
       durationMinutes: ((map['durationMinutes'] ?? 0) as num).toInt(),
-      substeps: (map['substeps'] as List?)?.map((s) => Substep.fromMap(Map<String, dynamic>.from(s as Map))).toList() ?? const [],
-      vacations: (map['vacations'] as List?)?.map((v) => VacationPeriod.fromMap(Map<String, dynamic>.from(v as Map))).toList() ?? const [],
-      restDays: (map['restDays'] as List?)?.map((e) => e as int).toList() ?? const [],
-      reminders: (map['reminders'] as List?)?.map((r) => Reminder.fromMap(Map<String, dynamic>.from(r as Map))).toList() ?? const [],
-      completions: (map['completions'] as Map?)?.map(
+      substeps: _decodeJsonList(map['substeps'])
+          .map((s) => Substep.fromMap(Map<String, dynamic>.from(s as Map)))
+          .toList(),
+      vacations: _decodeJsonList(map['vacations'])
+          .map(
+            (v) => VacationPeriod.fromMap(Map<String, dynamic>.from(v as Map)),
+          )
+          .toList(),
+      restDays: _decodeJsonList(
+        map['restDays'],
+      ).map((e) => (e as num).toInt()).toList(),
+      reminders: _decodeJsonList(map['reminders'])
+          .map((r) => Reminder.fromMap(Map<String, dynamic>.from(r as Map)))
+          .toList(),
+      completions: _decodeJsonMap(map['completions']).map(
         (key, value) => MapEntry(
-          key as String,
+          key,
           Completion.fromMap(Map<String, dynamic>.from(value as Map)),
         ),
-      ) ?? const {},
-      archivedAt: map['archivedAt'] == null ? null : DateTime.parse(map['archivedAt'] as String),
+      ),
+      archivedAt: map['archivedAt'] == null
+          ? null
+          : DateTime.parse(map['archivedAt'] as String),
     );
   }
 
@@ -700,15 +758,14 @@ class Completion {
     int? minute,
     List<int>? marks,
     Set<String>? steps,
-  }) =>
-      Completion(
-        date: date,
-        count: count ?? this.count,
-        hour: hour ?? this.hour,
-        minute: minute ?? this.minute,
-        marks: marks ?? this.marks,
-        steps: steps ?? this.steps,
-      );
+  }) => Completion(
+    date: date,
+    count: count ?? this.count,
+    hour: hour ?? this.hour,
+    minute: minute ?? this.minute,
+    marks: marks ?? this.marks,
+    steps: steps ?? this.steps,
+  );
 
   List<int> get times {
     if (marks.isNotEmpty) return marks;
@@ -727,26 +784,27 @@ class Completion {
   }
 
   Map<String, dynamic> toMap() => {
-        'date': date,
-        'numberOfCompletions': count,
-        if (hour != null) 'hour': hour,
-        if (minute != null) 'minute': minute,
-        if (marks.isNotEmpty) 'marks': marks,
-        if (steps.isNotEmpty) 'steps': steps.toList(),
-      };
+    'date': date,
+    'numberOfCompletions': count,
+    if (hour != null) 'hour': hour,
+    if (minute != null) 'minute': minute,
+    if (marks.isNotEmpty) 'marks': marks,
+    if (steps.isNotEmpty) 'steps': steps.toList(),
+  };
 
   factory Completion.fromMap(Map<String, dynamic> map) => Completion(
-        date: map['date'] as String,
-        count: ((map['numberOfCompletions'] ?? map['count'] ?? 1) as num).toDouble(),
-        hour: map['hour'] as int?,
-        minute: map['minute'] as int?,
-        marks: map['marks'] == null
-            ? const []
-            : [...(map['marks'] as List).map((e) => (e as num).toInt())],
-        steps: map['steps'] == null
-            ? const {}
-            : {...(map['steps'] as List).map((e) => e as String)},
-      );
+    date: map['date'] as String,
+    count: ((map['numberOfCompletions'] ?? map['count'] ?? 1) as num)
+        .toDouble(),
+    hour: map['hour'] as int?,
+    minute: map['minute'] as int?,
+    marks: map['marks'] == null
+        ? const []
+        : [...(map['marks'] as List).map((e) => (e as num).toInt())],
+    steps: map['steps'] == null
+        ? const {}
+        : {...(map['steps'] as List).map((e) => e as String)},
+  );
 }
 
 DateTime? _parseDayKey(String key) {
@@ -818,11 +876,7 @@ class VacationPeriod {
   final DateTime start;
   final DateTime? end;
 
-  const VacationPeriod({
-    required this.id,
-    required this.start,
-    this.end,
-  });
+  const VacationPeriod({required this.id, required this.start, this.end});
 
   bool get isOngoing => end == null || end!.isAfter(DateTime.now());
 
@@ -833,11 +887,7 @@ class VacationPeriod {
     return !d.isBefore(s) && !d.isAfter(e);
   }
 
-  VacationPeriod copyWith({
-    String? id,
-    DateTime? start,
-    DateTime? end,
-  }) {
+  VacationPeriod copyWith({String? id, DateTime? start, DateTime? end}) {
     return VacationPeriod(
       id: id ?? this.id,
       start: start ?? this.start,
@@ -929,8 +979,7 @@ class Reminder {
       everyDays: (map['everyDays'] ?? 1) as int,
       everyHours: (map['everyHours'] ?? 0) as int,
       anchorEpochDay: map['anchorEpochDay'] as int?,
-      snoozeMinutes:
-          (map['snoozeMinutes'] ?? defaultSnoozeMinutes) as int,
+      snoozeMinutes: (map['snoozeMinutes'] ?? defaultSnoozeMinutes) as int,
     );
   }
 }
@@ -970,4 +1019,34 @@ class HabitCheckin {
       notes: map['notes'] as String?,
     );
   }
+}
+
+List<dynamic> _decodeJsonList(dynamic raw) {
+  if (raw == null) return const [];
+  if (raw is List) return raw;
+  if (raw is String) {
+    if (raw.trim().isEmpty) return const [];
+    try {
+      final decoded = json.decode(raw);
+      return decoded is List ? decoded : const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+  return const [];
+}
+
+Map<String, dynamic> _decodeJsonMap(dynamic raw) {
+  if (raw == null) return const {};
+  if (raw is Map) return Map<String, dynamic>.from(raw);
+  if (raw is String) {
+    if (raw.trim().isEmpty) return const {};
+    try {
+      final decoded = json.decode(raw);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : const {};
+    } catch (_) {
+      return const {};
+    }
+  }
+  return const {};
 }
