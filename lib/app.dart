@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/app_theme.dart';
 import 'core/router/app_router.dart';
 import 'core/providers.dart';
+import 'features/security/app_lock.dart';
 
 class ActivityTrackerApp extends ConsumerWidget {
   const ActivityTrackerApp({super.key});
@@ -18,6 +19,8 @@ class ActivityTrackerApp extends ConsumerWidget {
       theme: AppTheme.lightTheme(),
       darkTheme: AppTheme.darkTheme(),
       themeMode: settings.isDarkMode ? ThemeMode.dark : ThemeMode.light,
+      builder: (context, child) =>
+          AppLockGate(child: child ?? const SizedBox.shrink()),
       routerConfig: router,
     );
   }

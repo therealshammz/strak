@@ -20,7 +20,10 @@ This project incorporates significant inspiration and code patterns from [Streak
 - **Statistics** — overview stats, streak charts, monthly/weekday distribution, per-habit breakdown
 - **Reminders** — per-activity reminders and a configurable daily reminder via `flutter_local_notifications`
 - **CSV export** — export activities, completions, and habits to CSV and share via the Android share sheet
-- **Backup & restore** — full database backup and restore including habits, notes, and focus sessions
+- **Backup & restore** — full database backup and restore including habits, notes, and focus sessions; JSON backups are portable and can also import Streak backups
+- **Import from other apps** — import habits and completion history from Loop Habit Tracker (CSV/zip), HabitKit, Habitica, and HabitBull/generic CSVs
+- **App lock** — optional biometric lock with a configurable grace period after leaving the app
+- **Celebrations** — confetti, fireworks, surprise, or none when completing habits
 - **Dark mode** and Pomodoro duration settings
 
 ## Tech Stack
@@ -99,7 +102,7 @@ Release signing uses `android/key.properties` when present (standard Flutter key
 flutter test
 ```
 
-Currently 95 tests cover the procrastination engine, behavior insights engine, analytics service, CSV export, database migrations (v1/v3 → v6, fresh-create seed), habit entity methods, quant stats, focus stats, and an app render smoke test.
+Currently 135 tests cover the procrastination engine, behavior insights engine, analytics service, CSV export, backup parsing/restore, import parsers (Loop, HabitKit, Habitica, HabitBull/CSV), app-lock grace-period logic, celebration overlay selection, database migrations (v1/v3 → v6, fresh-create seed), habit entity methods, quant stats, focus stats, and an app render smoke test.
 
 ## Attribution
 
@@ -107,7 +110,7 @@ This project incorporates significant inspiration and code patterns from [Streak
 
 ## Status
 
-Core tracking, completion flows, procrastination scoring, behavior insights, habits (positive/negative/quantitative), focus sessions, notes/journey, vacation mode, analytics, statistics, reminders, CSV export, and backup/restore are implemented. The Pomodoro timer persists sessions (`timer_sessions`) and surfaces an active-timer banner on Home, but the dedicated Pomodoro screens are stubs. CI runs analyze + tests + release APK build on every push.
+Core tracking, completion flows, procrastination scoring, behavior insights, habits (positive/negative/quantitative), focus sessions, notes/journey, vacation mode, analytics, statistics, reminders, CSV export, backup/restore, imports from other habit apps, app lock, and celebrations are implemented. The Pomodoro timer persists sessions (`timer_sessions`) and surfaces an active-timer banner on Home, but the dedicated Pomodoro screens are stubs. CI runs analyze + tests + release APK build on every push.
 
 ## License
 

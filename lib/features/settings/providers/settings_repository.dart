@@ -11,6 +11,11 @@ class SettingsRepository {
   static const _pomodoroLongBreakKey = 'pomodoro_long_break_minutes';
   static const _pomodoroSessionsKey = 'pomodoro_sessions_before_break';
   static const _celebrationStyleKey = 'celebration_style';
+  static const _appLockKey = 'app_lock';
+  static const _appLockDelayKey = 'app_lock_delay';
+  static const _autoBackupKey = 'auto_backup';
+  static const _autoBackupFolderKey = 'auto_backup_folder';
+  static const _autoBackupAtKey = 'auto_backup_at';
 
   late SharedPreferences _prefs;
 
@@ -58,4 +63,32 @@ class SettingsRepository {
   int get celebrationStyleIndex => _prefs.getInt(_celebrationStyleKey) ?? 0;
   set celebrationStyleIndex(int value) =>
       _prefs.setInt(_celebrationStyleKey, value);
+
+  bool get appLock => _prefs.getBool(_appLockKey) ?? false;
+  set appLock(bool value) => _prefs.setBool(_appLockKey, value);
+
+  /// Grace period in seconds before the app asks for biometrics again.
+  int get appLockDelay => _prefs.getInt(_appLockDelayKey) ?? 0;
+  set appLockDelay(int value) => _prefs.setInt(_appLockDelayKey, value);
+
+  /// Automatic backup cadence index: 0 = off, 1 = daily, 2 = weekly.
+  int get autoBackup => _prefs.getInt(_autoBackupKey) ?? 0;
+  set autoBackup(int value) => _prefs.setInt(_autoBackupKey, value);
+
+  String get autoBackupFolder => _prefs.getString(_autoBackupFolderKey) ?? '';
+  set autoBackupFolder(String value) =>
+      _prefs.setString(_autoBackupFolderKey, value);
+
+  DateTime? get autoBackupAt {
+    final raw = _prefs.getString(_autoBackupAtKey);
+    return raw == null ? null : DateTime.tryParse(raw);
+  }
+
+  set autoBackupAt(DateTime? value) {
+    if (value == null) {
+      _prefs.remove(_autoBackupAtKey);
+    } else {
+      _prefs.setString(_autoBackupAtKey, value.toIso8601String());
+    }
+  }
 }

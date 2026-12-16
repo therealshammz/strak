@@ -9,6 +9,7 @@ import '../features/habits/data/repositories/habit_repository.dart';
 import '../features/habits/data/repositories/habit_note_repository.dart';
 import '../features/focus/data/repositories/focus_session_repository.dart';
 import '../features/export/providers/export_service.dart';
+import '../features/export/providers/backup_service.dart';
 import '../features/procrastination/domain/entities/procrastination_engine.dart';
 import '../features/procrastination/domain/entities/behaviour_engine.dart';
 import '../features/analytics/domain/entities/analytics_service.dart';
@@ -54,6 +55,10 @@ final focusSessionRepositoryProvider = Provider<FocusSessionRepository>((ref) {
 
 final exportServiceProvider = Provider<ExportService>((ref) {
   return ExportService(ref.watch(databaseServiceProvider));
+});
+
+final backupServiceProvider = Provider<BackupService>((ref) {
+  return BackupService(ref.watch(exportServiceProvider));
 });
 
 final procrastinationEngineProvider = Provider<ProcrastinationEngine>((ref) {
