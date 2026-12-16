@@ -8,9 +8,9 @@ import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
-import 'package:activity_tracker/core/database/database_service.dart';
 import 'package:activity_tracker/features/export/providers/export_service.dart';
 import 'package:activity_tracker/features/import/import_service.dart';
+import 'package:activity_tracker/features/settings/providers/settings_repository.dart';
 
 const kBackupVersion = 3;
 const _kAutoBackupKeep = 5;
@@ -243,7 +243,7 @@ class BackupService {
     return path;
   }
 
-  static Future<String?> runAuto({String folder = ''}) async {
+  Future<String?> runAuto({String folder = ''}) async {
     final dir = folder.isEmpty ? await defaultBackupDir() : Directory(folder);
     if (dir == null) return null;
     try {
@@ -253,7 +253,7 @@ class BackupService {
     }
 
     try {
-      final backup = await ExportService(DatabaseService()).createBackup();
+      final backup = await _exportService.createBackup();
       final stamp = DateFormat('yyyy-MM-dd_HH-mm-ss').format(DateTime.now());
       final file = File('${dir.path}/strak_backup_$stamp.json');
       await file.writeAsString(encode(backup));
@@ -275,6 +275,29 @@ class BackupService {
       debugPrint('Auto backup failed: $e');
       return null;
     }
+  }
+
+  /// Runs an automatic backup when the configured cadence says one is due.
+  ///
+  /// [SettingsRepository.autoBackup]: 0 = off, 1 = daily, 2 = weekly.
+  /// Set [force] to ignore the last-run timestamp (e.g. when the user
+  /// enables auto backup).
+  Future<String?> runAutoIfDue(
+    SettingsRepository settings, {
+    bool force = false,
+  }) async {
+    final cadence = settings.autoBackup;
+    if (cadence == 0) return null;
+    final last = settings.autoBackupAt;
+    if (!force && last != null) {
+      final due = cadence == 1
+          ? last.add(const Duration(days: 1))
+          : last.add(const Duration(days: 7));
+      if (DateTime.now().isBefore(due)) return null;
+    }
+    final path = await runAuto(folder: settings.autoBackupFolder);
+    if (path != null) settings.autoBackupAt = DateTime.now();
+    return path;
   }
 
   static Future<bool> export(String json, {Rect? origin}) async {

@@ -20,7 +20,7 @@ This project incorporates significant inspiration and code patterns from [Streak
 - **Statistics** — overview stats, streak charts, monthly/weekday distribution, per-habit breakdown
 - **Reminders** — per-activity reminders and a configurable daily reminder via `flutter_local_notifications`
 - **CSV export** — export activities, completions, and habits to CSV and share via the Android share sheet
-- **Backup & restore** — full database backup and restore including habits, notes, and focus sessions; JSON backups are portable and can also import Streak backups
+- **Backup & restore** — full database backup and restore including habits, notes, and focus sessions; JSON backups are portable and can also import Streak backups, with optional daily/weekly automatic backups
 - **Import from other apps** — import habits and completion history from Loop Habit Tracker (CSV/zip), HabitKit, Habitica, and HabitBull/generic CSVs
 - **App lock** — optional biometric lock with a configurable grace period after leaving the app
 - **Celebrations** — confetti, fireworks, surprise, or none when completing habits
@@ -102,7 +102,7 @@ Release signing uses `android/key.properties` when present (standard Flutter key
 flutter test
 ```
 
-Currently 135 tests cover the procrastination engine, behavior insights engine, analytics service, CSV export, backup parsing/restore, import parsers (Loop, HabitKit, Habitica, HabitBull/CSV), app-lock grace-period logic, celebration overlay selection, database migrations (v1/v3 → v6, fresh-create seed), habit entity methods, quant stats, focus stats, and an app render smoke test.
+Currently 140 tests cover the procrastination engine, behavior insights engine, analytics service, CSV export, backup parsing/restore, automatic backup cadence, import parsers (Loop, HabitKit, Habitica, HabitBull/CSV), app-lock grace-period logic, settings persistence/reactivity, celebration overlay selection, database migrations (v1/v3 → v6, fresh-create seed), habit entity methods, quant stats, focus stats, and an app render smoke test.
 
 ## Attribution
 

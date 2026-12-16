@@ -22,7 +22,7 @@ Future<void> _pump(
 ) async {
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [settingsRepositoryProvider.overrideWithValue(settings)],
+      overrides: [settingsRepositoryProvider.overrideWith((ref) => settings)],
       child: MaterialApp(home: CelebrationOverlay(trigger: trigger)),
     ),
   );

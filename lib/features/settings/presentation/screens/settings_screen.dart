@@ -158,6 +158,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 }
               }
               setState(() => settings.appLock = v);
+              AppLockService.setSecure(v);
             },
           ),
           if (settings.appLock)
@@ -170,6 +171,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const Divider(),
 
           _sectionHeader(context, 'Data'),
+          ListTile(
+            leading: const Icon(Icons.schedule, size: 22),
+            title: const Text('Automatic Backup'),
+            subtitle: Text(_autoBackupSummary(settings)),
+            trailing: const Icon(Icons.chevron_right, size: 20),
+            onTap: () => _pickAutoBackup(context, settings),
+          ),
+          if (settings.autoBackup > 0)
+            ListTile(
+              leading: const Icon(Icons.folder_outlined, size: 22),
+              title: const Text('Backup Folder'),
+              subtitle: Text(
+                settings.autoBackupFolder.isEmpty
+                    ? 'App documents folder'
+                    : settings.autoBackupFolder,
+              ),
+              trailing: const Icon(Icons.chevron_right, size: 20),
+              onTap: () => _pickBackupFolder(context, settings),
+            ),
           ListTile(
             leading: const Icon(Icons.download_outlined, size: 22),
             title: const Text('Import from Another App'),
@@ -324,6 +344,86 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (seconds <= 0) return 'Immediately';
     if (seconds < 60) return '$seconds seconds';
     return '${seconds ~/ 60} minute${seconds >= 120 ? 's' : ''}';
+  }
+
+  String _autoBackupSummary(SettingsRepository settings) {
+    final cadence = settings.autoBackup;
+    if (cadence == 0) return 'Off';
+    final mode = cadence == 1 ? 'Daily' : 'Weekly';
+    final last = settings.autoBackupAt;
+    if (last == null) return mode;
+    final stamp =
+        '${last.year}-${last.month.toString().padLeft(2, '0')}-${last.day.toString().padLeft(2, '0')}';
+    return '$mode · last $stamp';
+  }
+
+  Future<void> _pickAutoBackup(
+    BuildContext context,
+    SettingsRepository settings,
+  ) async {
+    const names = ['Off', 'Daily', 'Weekly'];
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Automatic Backup'),
+        children: [
+          for (var i = 0; i < names.length; i++)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, i),
+              child: Row(
+                children: [
+                  Icon(
+                    i == settings.autoBackup
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 12),
+                  Text(names[i]),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (selected == null) return;
+    setState(() => settings.autoBackup = selected);
+    if (selected == 0) return;
+    final path = await ref
+        .read(backupServiceProvider)
+        .runAutoIfDue(settings, force: true);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            path == null
+                ? 'Automatic backup could not be written'
+                : 'Backup saved to $path',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  Future<void> _pickBackupFolder(
+    BuildContext context,
+    SettingsRepository settings,
+  ) async {
+    final folder = await BackupService.pickBackupFolder();
+    if (folder == null) return;
+    if (folder.isEmpty) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('That folder is not writable'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+      return;
+    }
+    setState(() => settings.autoBackupFolder = folder);
   }
 
   Future<void> _pickCelebration(

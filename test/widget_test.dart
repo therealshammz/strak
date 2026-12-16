@@ -14,9 +14,7 @@ void main() {
     await settings.initialize();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          settingsRepositoryProvider.overrideWithValue(settings),
-        ],
+        overrides: [settingsRepositoryProvider.overrideWith((ref) => settings)],
         child: const ActivityTrackerApp(),
       ),
     );

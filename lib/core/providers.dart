@@ -69,7 +69,9 @@ final behaviourEngineProvider = Provider<BehaviourEngine>((ref) {
   return BehaviourEngine();
 });
 
-final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
+final settingsRepositoryProvider = ChangeNotifierProvider<SettingsRepository>((
+  ref,
+) {
   throw UnimplementedError();
 });
 
