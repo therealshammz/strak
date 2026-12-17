@@ -59,7 +59,7 @@ class ImportService {
   static const _uuid = Uuid();
 
   static Future<ImportOutcome?> pickAndParse() async {
-    final result = await FilePicker.platform.pickFiles(
+    final result = await FilePicker.pickFiles(
       dialogTitle: 'Select an export from your habit app',
       type: FileType.any,
       withData: true,

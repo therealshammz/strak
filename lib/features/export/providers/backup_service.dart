@@ -231,7 +231,7 @@ class BackupService {
   }
 
   static Future<String?> pickBackupFolder() async {
-    final path = await FilePicker.platform.getDirectoryPath();
+    final path = await FilePicker.getDirectoryPath();
     if (path == null) return null;
     try {
       final probe = File('$path/.strak_write_test');
@@ -305,7 +305,7 @@ class BackupService {
     final name = 'strak_backup_$stamp.json';
 
     if (!(Platform.isAndroid || Platform.isIOS)) {
-      final path = await FilePicker.platform.saveFile(
+      final path = await FilePicker.saveFile(
         dialogTitle: 'Save your StraK backup',
         fileName: name,
         type: FileType.custom,
@@ -330,7 +330,7 @@ class BackupService {
   }
 
   static Future<BackupData> read() async {
-    final result = await FilePicker.platform.pickFiles(
+    final result = await FilePicker.pickFiles(
       dialogTitle: 'Select a StraK backup file',
       type: FileType.any,
       withData: true,
